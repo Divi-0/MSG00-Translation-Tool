@@ -19,30 +19,161 @@ using System.Text.Unicode;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using MSG00.Translation.Application.Features.Rom;
+using MSG00.Translation.Application.Features.Sound;
 using MSG00.Translation.UI.Models;
 
 namespace MSG00.Translation.UI.ViewModels
 {
     public class PrologueCsvbViewModel : CsvbViewModelBase
     {
+        /// <summary>the prologue plays this sequence of Snd/sound_data.sdat (found in RAM while the prologue runs)</summary>
+        public const string PrologueMusic = "BGM_001";
+
+        private const string ProloguePath = "2D/Prologue.csvb";
+
+        /// <summary>the original prologue (118.0 s) ends this long after its music (114.9 s)</summary>
+        public const double MusicEndsBeforePrologueSeconds = 3.1;
+
         private readonly IWriter _writer;
         private readonly IRomService _romService;
+        private readonly IMusicService _musicService;
         private readonly string _romPath;
+        private readonly Sequence? _music;
+        private readonly string _musicError = string.Empty;
+        private bool _isMusicChanged;
 
-        public PrologueCsvbViewModel(PrologueCsvb csvbFile, IStorageProvider storageProvider, IWriter writer, IRomService romService, string romPath) : base(storageProvider)
+        public PrologueCsvbViewModel(PrologueCsvb csvbFile, IStorageProvider storageProvider, IWriter writer, IRomService romService, IMusicService musicService, string romPath) : base(storageProvider)
         {
             _writer = writer;
             _romService = romService;
+            _musicService = musicService;
             _romPath = romPath;
             PrologueFile = csvbFile;
             IsFileLoaded = true;
+
+            // epilogues share this editor; which songs they play is not known yet
+            if (romPath == ProloguePath)
+            {
+                try
+                {
+                    _music = musicService.ReadSequence(PrologueMusic);
+                    foreach (var repeat in _music.Repeats.OrderBy(x => x.FromBar))
+                    {
+                        AddRepeatRow(repeat);
+                    }
+                }
+                catch (Exception e) when (e is NotSupportedException or InvalidDataException or FileNotFoundException)
+                {
+                    _musicError = $"The music ({PrologueMusic}) can not be lengthened: {e.Message}";
+                }
+            }
         }
 
         public string RomPath => _romPath;
-        
+
+        public bool HasMusicSection => _romPath == ProloguePath;
+
+        public bool CanEditMusic => _music != null;
+
+        /// <summary>frames of the whole script: every image plus every fade</summary>
+        public int PrologueFrames => (int)PrologueFile!.ProEpiloguePointers.Sum(x => x.Type switch
+        {
+            ProloguePointerType.ShowImage => x.OffsetValue,
+            ProloguePointerType.TransitionBefore or ProloguePointerType.TransitionAfter => x.OffsetValue >> 32,
+            _ => 0,
+        });
+
+        public double PrologueSeconds => PrologueFrames / PrologueTextEntry.FramesPerSecond;
+
+        public string MusicText
+        {
+            get
+            {
+                if (_music == null)
+                {
+                    return _musicError;
+                }
+
+                var music = _music.Seconds();
+                var repeats = _music.Repeats.Count switch
+                {
+                    0 => string.Empty,
+                    1 => " with 1 repeat",
+                    var count => $" with {count} repeats",
+                };
+                var gap = PrologueSeconds - music;
+                var end = gap >= 0 ? $"ends {gap:0.0} s before the prologue" : $"runs {-gap:0.0} s past the end of the prologue (cut off by the next scene)";
+                return $"Music {PrologueMusic}: {Minutes(music)}{repeats} · prologue {Minutes(PrologueSeconds)} · the music {end}. "
+                    + $"The original music ends {MusicEndsBeforePrologueSeconds:0.0} s before its prologue; the next scene starts its music about 3.5 s before the prologue ends.";
+            }
+        }
+
+        /// <summary>"repeat bars … to … n more times" rows; bars refer to the original song and must not overlap</summary>
+        public ObservableCollection<BarRepeatRow> RepeatRows { get; } = new();
+
+        private string _repeatWarning = string.Empty;
+        public string RepeatWarning
+        {
+            get => _repeatWarning;
+            private set
+            {
+                SetProperty(ref _repeatWarning, value);
+                RaisePropertyChanged(nameof(HasRepeatWarning));
+            }
+        }
+
+        public bool HasRepeatWarning => RepeatWarning.Length > 0;
+
+        /// <summary>adds an empty row; it takes effect once both bars are set</summary>
+        public ICommand AddRepeatCommand => new RelayCommand(() =>
+        {
+            if (_music != null)
+            {
+                AddRepeatRow(null);
+                UpdateRepeats();
+            }
+        });
+
+        private void AddRepeatRow(BarRepeat? repeat)
+        {
+            var row = new BarRepeatRow(_music!, repeat, RemoveRepeatRow);
+            row.Changed += (_, _) => UpdateRepeats();
+            RepeatRows.Add(row);
+        }
+
+        private void RemoveRepeatRow(BarRepeatRow row)
+        {
+            RepeatRows.Remove(row);
+            UpdateRepeats();
+        }
+
+        /// <summary>applies the complete rows to the song; nothing changes while the rows conflict</summary>
+        private void UpdateRepeats()
+        {
+            if (_music == null)
+            {
+                return;
+            }
+
+            var repeats = RepeatRows.Select(x => x.Repeat).OfType<BarRepeat>().ToList();
+            var problem = _music.CheckRepeats(repeats);
+            RepeatWarning = problem != null
+                ? $"Not applied: {problem}."
+                : RepeatRows.Any(x => x.Repeat == null) ? "Rows without both bars are ignored." : string.Empty;
+
+            if (problem == null && !_music.Repeats.SequenceEqual(repeats))
+            {
+                _music.Repeats = repeats;
+                _isMusicChanged = true;
+            }
+
+            RaisePropertyChanged(nameof(MusicText));
+        }
+
+        private static string Minutes(double seconds) => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss\.f");
 
         /// <summary>
-        /// Writes the csvb into the ROM kept in memory; "Save ROM as" writes the new .nds.
+        /// Writes the csvb (and the fitted music) into the ROM kept in memory; "Save ROM as" writes the new .nds.
         /// </summary>
         protected override async Task SaveAsync()
         {
@@ -50,10 +181,18 @@ namespace MSG00.Translation.UI.ViewModels
             await _writer.WriteFileAsync(stream, PrologueFile!);
             _romService.ReplaceFile(_romPath, stream.ToArray());
 
+            var music = string.Empty;
+            if (_music != null && _isMusicChanged)
+            {
+                _musicService.ReplaceSequence(PrologueMusic, _music);
+                _isMusicChanged = false;
+                music = $"\nThe music {PrologueMusic} was updated as well ({RomPaths.SoundArchive}).";
+            }
+
             await MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
             {
                 ContentTitle = "Applied",
-                ContentMessage = $"{_romPath} was updated in the opened ROM.\nUse \"Save ROM as\" to write a new .nds file.",
+                ContentMessage = $"{_romPath} was updated in the opened ROM.{music}\nUse \"Save ROM as\" to write a new .nds file.",
                 ButtonDefinitions = ButtonEnum.Ok,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             }).ShowAsync();
@@ -158,6 +297,20 @@ namespace MSG00.Translation.UI.ViewModels
                 SetProperty(ref _prologueFile, value);
                 TextPointers = new ObservableCollection<ProloguePointerText>(_prologueFile!.ProEpiloguePointers.Where(x => x.Type == ProloguePointerType.Text).Cast<ProloguePointerText>().ToList());
                 Entries = new ObservableCollection<PrologueTextEntry>(PrologueTextEntry.CreateEntries(_prologueFile.ProEpiloguePointers));
+
+                // the prologue length follows the frames edited in the entries
+                foreach (var entry in Entries)
+                {
+                    entry.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName == nameof(PrologueTextEntry.Duration))
+                        {
+                            RaisePropertyChanged(nameof(PrologueFrames));
+                            RaisePropertyChanged(nameof(PrologueSeconds));
+                            RaisePropertyChanged(nameof(MusicText));
+                        }
+                    };
+                }
             }
         }
 

@@ -12,6 +12,7 @@ using MSG00.Translation.Application.Features.Csvb.EvmBase.Write;
 using MSG00.Translation.Application.Features.Csvb.Read;
 using MSG00.Translation.Application.Features.Font;
 using MSG00.Translation.Application.Features.Rom;
+using MSG00.Translation.Application.Features.Sound;
 using MSG00.Translation.Application.Features.Csvb.CutIn;
 using MSG00.Translation.Application.Features.Csvb.EvmBase;
 using MSG00.Translation.Application.Features.Csvb.Table;
@@ -61,12 +62,14 @@ namespace MSG00.Translation.UI.ViewModels
         private readonly GraphicsWriter _graphicsWriter;
         private readonly IRomService _romService;
         private readonly IFontService _fontService;
+        private readonly IMusicService _musicService;
         private readonly ILogger<CsvbSelectViewModel> _logger;
         private Uri? _openedRomUri;
 
-        public CsvbSelectViewModel(IMediator mediator, IStorageProvider storageProvider, IWriter writer, ConversationWriter conversationWriter, TableWriter tableWriter, CutInWriter cutInWriter, StaffRollWriter staffRollWriter, GraphicsReader graphicsReader, GraphicsWriter graphicsWriter, IRomService romService, IFontService fontService, ILogger<CsvbSelectViewModel> logger)
+        public CsvbSelectViewModel(IMediator mediator, IStorageProvider storageProvider, IWriter writer, ConversationWriter conversationWriter, TableWriter tableWriter, CutInWriter cutInWriter, StaffRollWriter staffRollWriter, GraphicsReader graphicsReader, GraphicsWriter graphicsWriter, IRomService romService, IFontService fontService, IMusicService musicService, ILogger<CsvbSelectViewModel> logger)
         {
             _fontService = fontService;
+            _musicService = musicService;
             _staffRollWriter = staffRollWriter;
             _graphicsReader = graphicsReader;
             _graphicsWriter = graphicsWriter;
@@ -330,7 +333,7 @@ namespace MSG00.Translation.UI.ViewModels
 
                 ViewModelBase view = csvb switch
                 {
-                    PrologueCsvb prologue => new PrologueCsvbViewModel(prologue, _storageProvider, _writer, _romService, file.Path),
+                    PrologueCsvb prologue => new PrologueCsvbViewModel(prologue, _storageProvider, _writer, _romService, _musicService, file.Path),
                     ConversationCsvb conversation => new ConversationCsvbViewModel(conversation, _storageProvider, _conversationWriter, _romService, file.Path),
                     TableCsvb table => new TableCsvbViewModel(table, _tableWriter, _romService, _storageProvider, file.Path),
                     CutInCsvb cutIn => new CutInCsvbViewModel(cutIn, _cutInWriter, _romService, _storageProvider, file.Path),

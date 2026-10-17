@@ -8,6 +8,7 @@ using MSG00.Translation.Application.Features.Csvb.Table;
 using MSG00.Translation.Application.Features.Font;
 using MSG00.Translation.Application.Features.Graphics;
 using MSG00.Translation.Application.Features.Rom;
+using MSG00.Translation.Application.Features.Sound;
 
 namespace MSG00.Translation.Application;
 
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddCutIn();
         services.AddGraphics();
         services.AddFont();
+        services.AddSound();
         services.AddRom();
 
         return services;

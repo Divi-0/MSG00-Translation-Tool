@@ -12,6 +12,9 @@ public static class RomPaths
 {
     /// <summary>the main program; holds texts like the in-game menu (see Features/Arm9)</summary>
     public const string Arm9 = "system/arm9";
+
+    /// <summary>the sound archive with the music (see Features/Sound)</summary>
+    public const string SoundArchive = "Snd/sound_data.sdat";
 }
 
 public interface IRomService

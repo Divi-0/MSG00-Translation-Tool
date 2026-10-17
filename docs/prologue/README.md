@@ -135,6 +135,14 @@ Changing `playMode` from 2 to 1 (one byte per sequence) makes the animation stop
 
 Not supported yet: switching a `Pro_XX.narc` animation to play once.
 
+## Music (confirmed)
+
+The prologue plays sequence `BGM_001` from `Snd/sound_data.sdat` (found as the only SSEQ in RAM during the prologue). It does **not** loop: 16 tracks, note-wait off, tempo 94 BPM, all tracks end (`FF`) by tick 8639 (45 bars of 192 ticks) ≈ 115 s. The original prologue lasts ≈ 118 s; a translated one with longer durations runs on in silence (sound channels idle from ~115 s until the next scene starts its own BGM).
+
+The editor shows the music length next to the prologue length (sum of all images and fades). Rows "Repeat bars … to … n more times" (added with **Add repeat**) play bars of the song again, e.g. bars 13–20 (0:30.6–0:51.0) once more: the music then ends 3.5 s before the prologue, as the original ends 3.1 s before. "Apply to ROM" writes the song into the sound archive together with the prologue. Details and the emulator test in [docs/sound](../sound/README.md).
+
+Tried first: looping the whole song (every track's `FF` replaced by a rest to bar 45 + a jump to its start). It worked in BizHawk, but the song then starts over after its ending; repeating bars keeps the ending at the end.
+
 ## Epilogues (confirmed)
 
 `2D/Epilogue1.csvb` … `Epilogue7.csvb` (one per ending; images `Epi_01` … `Epi_15`, all static `RCSN`, no animation) use the same reader/writer and round-trip byte-for-byte, as does `Prologue.csvb`. Two differences from the prologue:
