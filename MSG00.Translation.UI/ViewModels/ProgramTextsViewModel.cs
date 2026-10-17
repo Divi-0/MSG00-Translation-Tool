@@ -42,6 +42,13 @@ namespace MSG00.Translation.UI.ViewModels
 
         public ICommand SaveCommand => new AsyncRelayCommand(ApplyAsync);
 
+        /// <summary>texts that differ from the ARM9 in the ROM, which "Apply to ROM" updates</summary>
+        public override Task<bool> HasUnappliedChangesAsync()
+        {
+            var arm9 = ReadArm9();
+            return Task.FromResult(Rows.Any(x => x.Text != Arm9Texts.Read(arm9, x.Entry)));
+        }
+
         public ICommand ExportCommand => new AsyncRelayCommand(ExportAsync);
 
         public ICommand ImportCommand => new AsyncRelayCommand(ImportAsync);

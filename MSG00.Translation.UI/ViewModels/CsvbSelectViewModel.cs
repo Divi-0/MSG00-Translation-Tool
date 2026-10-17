@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using Mediator;
 using Microsoft.Extensions.Logging;
@@ -107,11 +109,43 @@ namespace MSG00.Translation.UI.ViewModels
             get => _selectedItem;
             set
             {
+                var previous = _selectedItem;
                 if (SetProperty(ref _selectedItem, value) && value is RomFile file)
                 {
-                    _ = OpenCsvbAsync(file);
+                    _ = LeaveAndOpenAsync(file, previous);
                 }
             }
+        }
+
+        /// <summary>
+        /// Asks before edits of the open page that were not applied to the ROM are dropped; on "No" the tree selects
+        /// the open page again.
+        /// </summary>
+        private async Task LeaveAndOpenAsync(RomFile file, object? previous)
+        {
+            if (!await ConfirmLeaveAsync())
+            {
+                // after the tree has finished its own selection change, otherwise it keeps the clicked item
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _selectedItem = previous;
+                    RaisePropertyChanged(nameof(SelectedItem));
+                });
+                return;
+            }
+
+            await OpenCsvbAsync(file);
+        }
+
+        /// <returns>true when the open page has no unapplied edits or they may be discarded</returns>
+        private async Task<bool> ConfirmLeaveAsync()
+        {
+            if (CurrentView == null || !await CurrentView.HasUnappliedChangesAsync())
+            {
+                return true;
+            }
+
+            return await ConfirmAsync("Unapplied changes", "This page has changes that were not applied to the ROM (\"Apply to ROM\"). Discard them?");
         }
 
         private static readonly TimeSpan LoadingIndicatorDelay = TimeSpan.FromMilliseconds(100);
@@ -141,6 +175,11 @@ namespace MSG00.Translation.UI.ViewModels
 
         private async Task OpenRomAsync()
         {
+            if (!await ConfirmLeaveAsync())
+            {
+                return;
+            }
+
             if (_romService.HasChanges && !await ConfirmAsync("Open ROM", "The current ROM has changes that were not saved to a new ROM. Discard them?"))
             {
                 return;
@@ -187,6 +226,12 @@ namespace MSG00.Translation.UI.ViewModels
         private async Task SaveRomAsAsync()
         {
             if (!_romService.IsOpen)
+            {
+                return;
+            }
+
+            if (CurrentView != null && await CurrentView.HasUnappliedChangesAsync()
+                && !await ConfirmAsync("Unapplied changes", "This page has changes that were not applied to the ROM (\"Apply to ROM\"), they will not be in the saved ROM. Save anyway?"))
             {
                 return;
             }
@@ -239,7 +284,12 @@ namespace MSG00.Translation.UI.ViewModels
             _ = ShowLoadingIndicatorAsync(navigation);
             try
             {
-                var view = await Task.Run(() => LoadEditorAsync(file));
+                var view = await Task.Run(async () =>
+                {
+                    var editor = await LoadEditorAsync(file);
+                    await editor.InitializeAsync();
+                    return editor;
+                });
                 if (navigation != _navigation)
                 {
                     return;
@@ -388,15 +438,19 @@ namespace MSG00.Translation.UI.ViewModels
             }).ShowAsync();
         }
 
+        /// <summary>modal over the main window, so the tree can not be clicked while the question is open</summary>
         private static async Task<bool> ConfirmAsync(string title, string message)
         {
-            var result = await MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
+            var box = MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
             {
                 ContentTitle = title,
                 ContentMessage = message,
                 ButtonDefinitions = ButtonEnum.YesNo,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
-            }).ShowAsync();
+            });
+            var result = Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }
+                ? await box.ShowWindowDialogAsync(owner)
+                : await box.ShowAsync();
 
             return result == ButtonResult.Yes;
         }

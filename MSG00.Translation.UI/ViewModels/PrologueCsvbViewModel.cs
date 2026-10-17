@@ -177,9 +177,9 @@ namespace MSG00.Translation.UI.ViewModels
         /// </summary>
         protected override async Task SaveAsync()
         {
-            using var stream = new MemoryStream();
-            await _writer.WriteFileAsync(stream, PrologueFile!);
-            _romService.ReplaceFile(_romPath, stream.ToArray());
+            var bytes = await WriteAsync();
+            _romService.ReplaceFile(_romPath, bytes);
+            _applied = bytes;
 
             var music = string.Empty;
             if (_music != null && _isMusicChanged)
@@ -198,6 +198,20 @@ namespace MSG00.Translation.UI.ViewModels
             }).ShowAsync();
         }
         
+        /// <summary>the file as last applied (or as opened), compared with the file written now</summary>
+        private byte[] _applied = [];
+
+        public override async Task InitializeAsync() => _applied = await WriteAsync();
+
+        public override async Task<bool> HasUnappliedChangesAsync() => _isMusicChanged || !(await WriteAsync()).AsSpan().SequenceEqual(_applied);
+
+        private async Task<byte[]> WriteAsync()
+        {
+            using var stream = new MemoryStream();
+            await _writer.WriteFileAsync(stream, PrologueFile!);
+            return stream.ToArray();
+        }
+
         private async Task ExportAsync()
         {
             var selectedFile = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

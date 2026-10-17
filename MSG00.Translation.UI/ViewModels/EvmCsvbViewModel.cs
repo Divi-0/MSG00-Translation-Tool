@@ -10,6 +10,7 @@ using MSG00.Translation.Application.Features.Csvb.EvmBase.Write;
 using MSG00.Translation.Application.Features.Rom;
 using MSG00.Translation.UI.Models;
 using MSG00.Translation.UI.Services;
+using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -59,9 +60,17 @@ namespace MSG00.Translation.UI.ViewModels
         {
             var bytes = await _mediator.Send(new WriteEvmBase(_evmBaseCsvb));
             _romService.ReplaceFile(_romPath, bytes);
+            _applied = bytes;
 
             await ShowMessageAsync("Applied", $"{_romPath} was updated in the opened ROM.\nUse \"Save ROM as\" to write a new .nds file.");
         }
+
+        /// <summary>the file as last applied (or as opened), compared with the file written now</summary>
+        private byte[] _applied = [];
+
+        public override async Task InitializeAsync() => _applied = await _mediator.Send(new WriteEvmBase(_evmBaseCsvb));
+
+        public override async Task<bool> HasUnappliedChangesAsync() => !(await _mediator.Send(new WriteEvmBase(_evmBaseCsvb))).AsSpan().SequenceEqual(_applied);
 
         private async Task ExportAsync()
         {

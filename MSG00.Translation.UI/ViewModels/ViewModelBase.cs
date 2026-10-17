@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 namespace MSG00.Translation.UI.ViewModels
 {
@@ -27,5 +28,11 @@ namespace MSG00.Translation.UI.ViewModels
             RaisePropertyChanged(propertyName);
             return true;
         }
+
+        /// <summary>called once after the page is created, before it is shown; editors remember the applied state here</summary>
+        public virtual Task InitializeAsync() => Task.CompletedTask;
+
+        /// <summary>edits that were not applied to the ROM yet; asked before another page is opened</summary>
+        public virtual Task<bool> HasUnappliedChangesAsync() => Task.FromResult(false);
     }
 }

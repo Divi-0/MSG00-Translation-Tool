@@ -8,6 +8,7 @@ using MSG00.Translation.Application.Features.Csvb.Table;
 using MSG00.Translation.Application.Features.Rom;
 using MSG00.Translation.UI.Models;
 using MSG00.Translation.UI.Services;
+using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -93,11 +94,25 @@ namespace MSG00.Translation.UI.ViewModels
         /// </summary>
         private async Task ApplyAsync()
         {
-            using var stream = new MemoryStream();
-            await _writer.WriteFileAsync(stream, _tableCsvb);
-            _romService.ReplaceFile(_romPath, stream.ToArray());
+            var bytes = await WriteAsync();
+            _romService.ReplaceFile(_romPath, bytes);
+            _applied = bytes;
 
             await ShowMessageAsync("Applied", $"{_romPath} was updated in the opened ROM.\nUse \"Save ROM as\" to write a new .nds file.");
+        }
+
+        /// <summary>the file as last applied (or as opened), compared with the file written now</summary>
+        private byte[] _applied = [];
+
+        public override async Task InitializeAsync() => _applied = await WriteAsync();
+
+        public override async Task<bool> HasUnappliedChangesAsync() => !(await WriteAsync()).AsSpan().SequenceEqual(_applied);
+
+        private async Task<byte[]> WriteAsync()
+        {
+            using var stream = new MemoryStream();
+            await _writer.WriteFileAsync(stream, _tableCsvb);
+            return stream.ToArray();
         }
 
         private static async Task ShowMessageAsync(string title, string message)

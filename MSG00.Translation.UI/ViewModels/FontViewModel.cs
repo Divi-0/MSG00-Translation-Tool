@@ -94,16 +94,13 @@ namespace MSG00.Translation.UI.ViewModels
             private set => SetProperty(ref _message, value);
         }
 
-        public string SlotInfo
-        {
-            get
-            {
-                var current = Characters.ToDictionary(x => x.Slot, x => x.Character);
-                var notApplied = !current.OrderBy(x => x.Key).SequenceEqual(_applied.OrderBy(x => x.Key)) || Characters.Any(x => x.IsChanged);
-                return $"{Characters.Count} of {CharacterTable.Slots.Count} slots used"
-                    + (notApplied ? " – changes not applied to the ROM yet" : _applied.Count > 0 ? " – applied" : string.Empty);
-            }
-        }
+        public string SlotInfo => $"{Characters.Count} of {CharacterTable.Slots.Count} slots used"
+            + (IsNotApplied ? " – changes not applied to the ROM yet" : _applied.Count > 0 ? " – applied" : string.Empty);
+
+        private bool IsNotApplied => !Characters.ToDictionary(x => x.Slot, x => x.Character).OrderBy(x => x.Key).SequenceEqual(_applied.OrderBy(x => x.Key))
+            || Characters.Any(x => x.IsChanged);
+
+        public override Task<bool> HasUnappliedChangesAsync() => Task.FromResult(IsNotApplied);
 
         private string _previewText = DefaultPreviewText;
         public string PreviewText

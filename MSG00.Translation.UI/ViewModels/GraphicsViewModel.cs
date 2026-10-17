@@ -31,9 +31,13 @@ namespace MSG00.Translation.UI.ViewModels
         private readonly string _romPath;
         private byte[] _narc;
 
+        /// <summary>the archive as last applied (or as opened); imports replace <see cref="_narc"/> with a new array</summary>
+        private byte[] _applied;
+
         public GraphicsViewModel(byte[] narc, IReader reader, IWriter writer, IRomService romService, IStorageProvider storageProvider, string romPath)
         {
             _narc = narc;
+            _applied = narc;
             _writer = writer;
             _romService = romService;
             _storageProvider = storageProvider;
@@ -86,6 +90,8 @@ namespace MSG00.Translation.UI.ViewModels
 
         public string Info => SelectedItem?.Info ?? string.Empty;
 
+        public override Task<bool> HasUnappliedChangesAsync() => Task.FromResult(!_narc.AsSpan().SequenceEqual(_applied));
+
         public ICommand ExportCommand => new AsyncRelayCommand(ExportAsync);
 
         public ICommand ImportCommand => new AsyncRelayCommand(ImportAsync);
@@ -135,6 +141,7 @@ namespace MSG00.Translation.UI.ViewModels
         private async Task ApplyAsync()
         {
             _romService.ReplaceFile(_romPath, _narc);
+            _applied = _narc;
             await ShowMessageAsync("Applied", $"{_romPath} was updated in the opened ROM.\nUse \"Save ROM as\" to write a new .nds file.");
         }
 
