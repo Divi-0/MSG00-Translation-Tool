@@ -90,6 +90,48 @@ public class BackgroundImageTests
         Should.Throw<InvalidOperationException>(() => BackgroundImage.Import(background, image)).Message.ShouldContain("2 different 8×8 tiles");
     }
 
+    [Fact]
+    public void Import_FullBelowTheScreen_UsesTheMostSimilarTile()
+    {
+        // all red, one blue pixel on screen, one green pixel in the hidden rows 192+; room for 2 tiles
+        var background = new Background
+        {
+            Name = "dst/Tall", Width = 16, Height = 200, BitsPerPixel = 8,
+            Colors = NarcFileBuilder.Colors.Select(c => new Rgb(c.R, c.G, c.B)).ToList(),
+            Tiles = new byte[2 * 64], Map = new ushort[2 * 25],
+        };
+        var image = Image(16, 200, (255, 0, 0, 255));
+        Set(image, 3, 3, (0, 0, 255, 255));
+        Set(image, 3, 195, (0, 255, 0, 255));
+
+        var (tiles, map) = BackgroundImage.Import(background, image);
+        background.Tiles = tiles;
+        background.Map = map;
+
+        var result = BackgroundImage.Render(background);
+        Pixel(result, 3, 3).ShouldBe((0, 0, 255, 255));
+        Pixel(result, 3, 195).ShouldBe((255, 0, 0, 255));
+    }
+
+    [Fact]
+    public void Import_RoomLeftBelowTheScreen_KeepsTheHiddenRows()
+    {
+        var background = new Background
+        {
+            Name = "dst/Tall", Width = 16, Height = 200, BitsPerPixel = 8,
+            Colors = NarcFileBuilder.Colors.Select(c => new Rgb(c.R, c.G, c.B)).ToList(),
+            Tiles = new byte[2 * 64], Map = new ushort[2 * 25],
+        };
+        var image = Image(16, 200, (255, 0, 0, 255));
+        Set(image, 3, 195, (0, 255, 0, 255));
+
+        var (tiles, map) = BackgroundImage.Import(background, image);
+        background.Tiles = tiles;
+        background.Map = map;
+
+        BackgroundImage.Render(background).Pixels.ShouldBe(image.Pixels);
+    }
+
     private static Background Read(int bitsPerPixel) => new Reader().ReadBackgrounds(NarcFileBuilder.Build(bitsPerPixel)).Single();
 
     private static RgbaImage Image(int width, int height, (byte R, byte G, byte B, byte A) color)

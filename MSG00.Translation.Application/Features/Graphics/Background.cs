@@ -17,7 +17,8 @@ public sealed class Background
     /// <summary>4 (16 colors per tile, 16 palettes) or 8 (256 colors)</summary>
     public required int BitsPerPixel { get; init; }
 
-    public required IReadOnlyList<Rgb> Colors { get; init; }
+    /// <summary>colors of the NCLR; an import may replace them (same count, see <see cref="BackgroundPalette"/>)</summary>
+    public required IReadOnlyList<Rgb> Colors { get; set; }
 
     /// <summary>tile data of the NCGR; its size is fixed, an import must fit into it</summary>
     public required byte[] Tiles { get; set; }

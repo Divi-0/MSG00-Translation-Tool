@@ -29,10 +29,16 @@ They live in the 2D/*.narc archives (300 archives in the ROM). The ROM browser s
 ### Backgrounds
 
 - **Export:** renders the map to a PNG. Color index 0 is transparent; the game shows the backdrop there.
-- **Import:** every 8×8 cell is matched to the **nearest colors of the original palette**. 4-bit backgrounds pick the best of their 16 palettes per cell. Identical and mirrored tiles are shared.
-  - The palette is never changed.
-  - NCGR and NSCR keep their sizes and are patched in place inside the NARC.
-  - An image that needs more different tiles than the NCGR holds is refused with a message.
+- **Import:** every 8×8 cell is matched to the **nearest colors of the palette** (measured with the "redmean" weighted RGB distance). 4-bit backgrounds pick the best of their 16 palettes per cell. Identical and mirrored tiles are shared.
+  - NCGR, NSCR and NCLR keep their sizes and are patched in place inside the NARC.
+  - **New palette (8-bit backgrounds only):** on import the editor asks whether to make a new palette from the image (`BackgroundPalette.Create`).
+    - **No:** the current palette is kept.
+    - **Yes:** colors 1–255 are replaced. They come from a median cut on the visible pixels (top 192 rows) in DS colors (5 bits per channel), refined with k-means. Color 0 (transparent/backdrop) stays.
+    - The writer only writes colors that changed.
+    - Risk: the DS has one BG palette per screen. Other layers of the same screen (text, windows) may use colors of it and would change color too, so check the result in the game.
+    - 4-bit backgrounds (16 sub-palettes chosen per tile) always keep their palette.
+  - **Rows below the screen:** the map is usually 256 × 256, but the DS shows only the top 192 rows. Visible cells get their tiles first. When the NCGR is full, a cell below the screen that needs a new tile shows the most similar existing tile instead.
+  - An image that needs more different tiles on the screen than the NCGR holds is refused with a message.
 
 ### Sprite cells
 

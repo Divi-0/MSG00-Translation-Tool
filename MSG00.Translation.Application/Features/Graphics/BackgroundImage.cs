@@ -3,7 +3,8 @@ namespace MSG00.Translation.Application.Features.Graphics;
 
 /// <summary>
 /// Converts a background to an RGBA image and back. Color index 0 is transparent (the game shows the backdrop).
-/// Importing keeps the palette: every pixel gets the nearest palette color, identical and mirrored tiles are shared.
+/// Importing uses the background's palette (the original or one made by <see cref="BackgroundPalette"/>): every pixel gets
+/// the nearest palette color, identical and mirrored tiles are shared.
 /// </summary>
 public static class BackgroundImage
 {
@@ -11,6 +12,14 @@ public static class BackgroundImage
     private const ushort TileIndexMask = 0x3FF;
     private const ushort HorizontalFlip = 1 << 10;
     private const ushort VerticalFlip = 1 << 11;
+
+    /// <summary>the DS shows the top 192 rows of the map</summary>
+    internal const int ScreenHeight = 192;
+
+    private static readonly ushort[] AllFlips = [0, HorizontalFlip, VerticalFlip, HorizontalFlip | VerticalFlip];
+
+    /// <summary>error of a transparent pixel where an opaque one should be (or the other way round), larger than any color difference</summary>
+    private const int TransparencyError = 16 * 255 * 255;
 
     public static RgbaImage Render(Background background)
     {
@@ -50,8 +59,12 @@ public static class BackgroundImage
         return new RgbaImage(background.Width, background.Height, pixels);
     }
 
-    /// <summary>new tiles and map for the image; the background itself is not changed</summary>
-    /// <exception cref="InvalidOperationException">wrong size or more different tiles than the NCGR can hold</exception>
+    /// <summary>
+    /// New tiles and map for the image; the background itself is not changed.
+    /// Visible cells are done first. Cells below the screen (rows 192+, never shown) that would need a new tile when the
+    /// NCGR is full show the most similar existing tile instead.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">wrong size or more different tiles on the screen than the NCGR can hold</exception>
     public static (byte[] Tiles, ushort[] Map) Import(Background background, RgbaImage image)
     {
         if (image.Width != background.Width || image.Height != background.Height)
@@ -63,17 +76,13 @@ public static class BackgroundImage
         var palettes = background.BitsPerPixel == 4 ? Math.Max(1, background.Colors.Count / 16) : 1;
         var tiles = new List<byte[]>();
         var known = new Dictionary<string, int>();
-        var map = new ushort[background.Map.Length];
+        var map = (ushort[])background.Map.Clone();
         var nearest = new Dictionary<(int Rgb, int Palette), (int Index, int Error)>();
+        var distances = new Dictionary<int, int[]>();
 
-        for (var cell = 0; cell < map.Length; cell++)
+        var cells = Enumerable.Range(0, map.Length).Where(c => c / columns * Tile < background.Height).OrderBy(c => c / columns * Tile >= ScreenHeight);
+        foreach (var cell in cells)
         {
-            if (cell / columns * Tile >= background.Height)
-            {
-                map[cell] = background.Map[cell];
-                continue;
-            }
-
             // 16-color backgrounds: the palette with the smallest error; on a tie the one the cell had before
             var previous = background.BitsPerPixel == 4 ? background.Map[cell] >> 12 : 0;
             var best = (Palette: previous, Indices: Array.Empty<byte>(), Error: long.MaxValue);
@@ -86,18 +95,20 @@ public static class BackgroundImage
                 }
             }
 
-            var (tile, flips) = Share(best.Indices, tiles, known);
-            if (tile > TileIndexMask)
-            {
-                throw new InvalidOperationException("The image needs more than 1024 different tiles.");
-            }
-
+            var (tile, flips) = Find(best.Indices, known) ?? (tiles.Count >= background.TileCount && cell / columns * Tile >= ScreenHeight
+                ? Closest(background, best.Indices, best.Palette, tiles, distances)
+                : Add(best.Indices, tiles, known));
             map[cell] = (ushort)(tile | flips | best.Palette << 12);
         }
 
         if (tiles.Count > background.TileCount)
         {
-            throw new InvalidOperationException($"The image needs {tiles.Count} different 8×8 tiles, the background has room for {background.TileCount}. Use fewer different details (e.g. no smooth gradients behind new text).");
+            throw new InvalidOperationException($"The image needs {tiles.Count} different 8×8 tiles on the screen (top {ScreenHeight} rows), the background has room for {background.TileCount}. Use fewer different details (e.g. no smooth gradients behind new text).");
+        }
+
+        if (tiles.Count > TileIndexMask + 1)
+        {
+            throw new InvalidOperationException("The image needs more than 1024 different tiles.");
         }
 
         var data = new byte[background.Tiles.Length];
@@ -107,6 +118,87 @@ public static class BackgroundImage
         }
 
         return (data, map);
+    }
+
+    /// <summary>the existing tile (with the best flip) that looks most like <paramref name="indices"/> in the palette</summary>
+    private static (int Tile, ushort Flips) Closest(Background background, byte[] indices, int palette, List<byte[]> tiles, Dictionary<int, int[]> distances)
+    {
+        var size = background.BitsPerPixel == 4 ? 16 : 256;
+        if (!distances.TryGetValue(palette, out var paletteDistances))
+        {
+            paletteDistances = distances[palette] = Distances(background, palette, size);
+        }
+
+        var best = (Tile: 0, Flips: (ushort)0, Error: long.MaxValue);
+        foreach (var flips in AllFlips)
+        {
+            var shown = Flip(indices, flips);
+            for (var t = 0; t < tiles.Count; t++)
+            {
+                var error = Difference(shown, tiles[t], paletteDistances, size, best.Error);
+                if (error < best.Error)
+                {
+                    best = (t, flips, error);
+                }
+            }
+        }
+
+        return (best.Tile, best.Flips);
+    }
+
+    /// <summary>sum of the color distances, stops as soon as it reaches <paramref name="limit"/></summary>
+    private static long Difference(byte[] a, byte[] b, int[] distances, int size, long limit)
+    {
+        long error = 0;
+        for (var i = 0; i < a.Length && error < limit; i++)
+        {
+            error += distances[a[i] * size + b[i]];
+        }
+
+        return error;
+    }
+
+    /// <summary><see cref="ColorDistance"/> between every two color indices of the palette; index 0 is transparent</summary>
+    private static int[] Distances(Background background, int palette, int size)
+    {
+        var distances = new int[size * size];
+        for (var a = 0; a < size; a++)
+        {
+            for (var b = 0; b < size; b++)
+            {
+                if (a == b)
+                {
+                    continue;
+                }
+
+                if (a == 0 || b == 0)
+                {
+                    distances[a * size + b] = TransparencyError;
+                    continue;
+                }
+
+                var ca = Color(a);
+                var cb = Color(b);
+                distances[a * size + b] = ColorDistance(ca.R, ca.G, ca.B, cb.R, cb.G, cb.B);
+            }
+        }
+
+        return distances;
+
+        Rgb Color(int index) => palette * size + index < background.Colors.Count ? background.Colors[palette * size + index] : default;
+    }
+
+    /// <summary>
+    /// "redmean" weighted squared RGB distance: closer to what the eye sees than plain RGB (green differences count most,
+    /// red more in reddish colors, blue more in bluish ones). At most 10 × 255².
+    /// </summary>
+    internal static int ColorDistance(int r1, int g1, int b1, int r2, int g2, int b2)
+    {
+        var redMean = (r1 + r2) / 2;
+        var r = r1 - r2;
+        var g = g1 - g2;
+        var b = b1 - b2;
+        return ((512 + redMean) * r * r >> 8) + 4 * g * g + ((767 - redMean) * b * b >> 8);
     }
 
     private static byte[] TileIndices(Background background, int tile)
@@ -155,7 +247,7 @@ public static class BackgroundImage
         for (var i = 1; i < size && first + i < background.Colors.Count; i++)
         {
             var c = background.Colors[first + i];
-            var error = (c.R - r) * (c.R - r) + (c.G - g) * (c.G - g) + (c.B - b) * (c.B - b);
+            var error = ColorDistance(c.R, c.G, c.B, r, g, b);
             if (error < best.Error)
             {
                 best = (i, error);
@@ -165,10 +257,10 @@ public static class BackgroundImage
         return best;
     }
 
-    /// <summary>index of an equal tile (also mirrored) or of the newly added one, with the flip bits</summary>
-    private static (int Tile, ushort Flips) Share(byte[] indices, List<byte[]> tiles, Dictionary<string, int> known)
+    /// <summary>index of an equal tile (also mirrored) with the flip bits</summary>
+    private static (int Tile, ushort Flips)? Find(byte[] indices, Dictionary<string, int> known)
     {
-        foreach (var flips in new[] { (ushort)0, HorizontalFlip, VerticalFlip, (ushort)(HorizontalFlip | VerticalFlip) })
+        foreach (var flips in AllFlips)
         {
             if (known.TryGetValue(Convert.ToBase64String(Flip(indices, flips)), out var existing))
             {
@@ -176,6 +268,11 @@ public static class BackgroundImage
             }
         }
 
+        return null;
+    }
+
+    private static (int Tile, ushort Flips) Add(byte[] indices, List<byte[]> tiles, Dictionary<string, int> known)
+    {
         known[Convert.ToBase64String(indices)] = tiles.Count;
         tiles.Add(indices);
         return (tiles.Count - 1, 0);

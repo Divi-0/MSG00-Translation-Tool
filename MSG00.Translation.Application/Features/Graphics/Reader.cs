@@ -96,17 +96,24 @@ internal static class NitroFile
 
     public static IReadOnlyList<Rgb> Colors(byte[] narc, NarcEntry palette)
     {
-        var section = Section(narc, palette, "TTLP"u8);
-        var length = BitConverter.ToInt32(narc, section + 0x10);
-        var data = section + 8 + BitConverter.ToInt32(narc, section + 0x14);
-        length = Math.Min(length, palette.Offset + palette.Length - data);
-
+        var (data, length) = ColorData(narc, palette);
         return Enumerable.Range(0, length / 2).Select(i =>
         {
             var color = BitConverter.ToUInt16(narc, data + i * 2);
             return new Rgb(To8Bit(color & 31), To8Bit(color >> 5 & 31), To8Bit(color >> 10 & 31));
         }).ToList();
     }
+
+    /// <summary>offset and byte length of the BGR555 colors of the NCLR</summary>
+    public static (int DataOffset, int DataLength) ColorData(byte[] narc, NarcEntry palette)
+    {
+        var section = Section(narc, palette, "TTLP"u8);
+        var data = section + 8 + BitConverter.ToInt32(narc, section + 0x14);
+        return (data, Math.Min(BitConverter.ToInt32(narc, section + 0x10), palette.Offset + palette.Length - data));
+    }
+
+    /// <summary>8-bit color channel to the DS's 5 bits (the inverse of <see cref="To8Bit"/>)</summary>
+    public static int To5Bit(byte value) => value >> 3;
 
     public static TileSection Tiles(byte[] narc, NarcEntry tiles)
     {
@@ -186,5 +193,5 @@ internal static class NitroFile
     }
 
     /// <summary>5-bit DS color channel to 8 bit</summary>
-    private static byte To8Bit(int value) => (byte)(value << 3 | value >> 2);
+    public static byte To8Bit(int value) => (byte)(value << 3 | value >> 2);
 }

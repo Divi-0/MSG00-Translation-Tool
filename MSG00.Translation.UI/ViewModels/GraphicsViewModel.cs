@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.Input;
@@ -124,9 +125,14 @@ namespace MSG00.Translation.UI.ViewModels
                 return;
             }
 
+            var newPalette = item.CanCreatePalette && await ConfirmAsync("Import", "Make a new palette from the image?\n\n"
+                + "Yes: the 255 colors of the background are replaced by the best colors for this image (smooth gradients, new colors). "
+                + "Other layers of the same screen (text, windows) may use colors of this palette and change color too, check the result in the game.\n\n"
+                + "No: the image keeps the current palette (every pixel gets the nearest of its colors).");
+
             try
             {
-                _narc = item.Import(image, _narc, _writer);
+                _narc = item.Import(image, _narc, _writer, newPalette);
                 UpdatePreview();
             }
             catch (InvalidOperationException e)
@@ -154,6 +160,23 @@ namespace MSG00.Translation.UI.ViewModels
                 ButtonDefinitions = ButtonEnum.Ok,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             }).ShowAsync();
+        }
+
+        /// <summary>modal over the main window</summary>
+        private static async Task<bool> ConfirmAsync(string title, string message)
+        {
+            var box = MessageBoxManager.GetMessageBoxStandard(new MessageBoxStandardParams
+            {
+                ContentTitle = title,
+                ContentMessage = message,
+                ButtonDefinitions = ButtonEnum.YesNo,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            });
+            var result = Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }
+                ? await box.ShowWindowDialogAsync(owner)
+                : await box.ShowAsync();
+
+            return result == ButtonResult.Yes;
         }
     }
 
@@ -190,14 +213,33 @@ namespace MSG00.Translation.UI.ViewModels
 
         public RgbaImage Render() => _background != null ? BackgroundImage.Render(_background) : SpriteImage.Render(_sprites!, _cell!);
 
+        /// <summary>8-bit backgrounds can get a new palette made from the imported image</summary>
+        public bool CanCreatePalette => _background != null && BackgroundPalette.CanCreate(_background);
+
+        /// <param name="newPalette">backgrounds: replace the palette with one made from the image (<see cref="BackgroundPalette"/>)</param>
         /// <returns>the archive with the imported image</returns>
-        public byte[] Import(RgbaImage image, byte[] narc, IWriter writer)
+        public byte[] Import(RgbaImage image, byte[] narc, IWriter writer, bool newPalette = false)
         {
             if (_background != null)
             {
-                var (tiles, map) = BackgroundImage.Import(_background, image);
-                _background.Tiles = tiles;
-                _background.Map = map;
+                var colors = _background.Colors;
+                if (newPalette)
+                {
+                    _background.Colors = BackgroundPalette.Create(_background, image);
+                }
+
+                try
+                {
+                    var (tiles, map) = BackgroundImage.Import(_background, image);
+                    _background.Tiles = tiles;
+                    _background.Map = map;
+                }
+                catch
+                {
+                    _background.Colors = colors;
+                    throw;
+                }
+
                 return writer.Write(narc, _background);
             }
 

@@ -31,6 +31,18 @@ public class WriterTests
     }
 
     [Fact]
+    public void Write_ChangedColors_AreReadBack()
+    {
+        var narc = NarcFileBuilder.Build(8);
+        var background = new Reader().ReadBackgrounds(narc).Single();
+        background.Colors = background.Colors.Select((c, i) => i == 2 ? new Rgb(99, 132, 8) : c).ToList();
+
+        var reread = new Reader().ReadBackgrounds(new Writer().Write(narc, background)).Single();
+
+        reread.Colors.ShouldBe(background.Colors);
+    }
+
+    [Fact]
     public void Write_TilesOfOtherSize_Throws()
     {
         var narc = NarcFileBuilder.Build();
