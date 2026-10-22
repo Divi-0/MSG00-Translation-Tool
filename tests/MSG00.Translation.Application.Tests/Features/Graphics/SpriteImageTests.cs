@@ -99,6 +99,69 @@ public class SpriteImageTests
         new Reader().ReadSprites(written).Single().Tiles.ShouldBe(sprites.Tiles);
     }
 
+    [Fact]
+    public void Write_Sprites_WritesChangedColors()
+    {
+        var narc = NarcFileBuilder.BuildSprites(8);
+        var sprites = new Reader().ReadSprites(narc).Single();
+        sprites.Colors = sprites.Colors.Select((c, i) => i == 2 ? new Rgb(99, 132, 8) : c).ToList();
+
+        var reread = new Reader().ReadSprites(new Writer().Write(narc, sprites)).Single();
+
+        reread.Colors.ShouldBe(sprites.Colors);
+        new Writer().Write(narc, new Reader().ReadSprites(narc).Single()).ShouldBe(narc);
+    }
+
+    [Fact]
+    public void RevertSharedTiles_RevertsPixelsOnTilesUsedTwiceInTheCell()
+    {
+        // two plates showing the same tiles, and a text part with tiles of its own
+        var cell = new SpriteCell
+        {
+            Index = 0,
+            Oams =
+            [
+                new Oam(16, 0, 8, 8, 64, 0, false, false, false),
+                new Oam(0, 0, 8, 8, 0, 0, false, false, false),
+                new Oam(8, 0, 8, 8, 0, 0, false, false, false),
+            ],
+        };
+        var before = new RgbaImage(24, 8, new byte[24 * 8 * 4]);
+        var image = before with { Pixels = before.Pixels.ToArray() };
+        Set(image, 2, 3, (255, 255, 255, 255)); // on a plate
+        Set(image, 18, 3, (255, 255, 255, 255)); // on the text part
+
+        var (result, reverted) = SpriteImage.RevertSharedTiles(cell, before, image);
+
+        reverted.ShouldBe(1);
+        Pixel(result, 2, 3).ShouldBe((0, 0, 0, 0));
+        Pixel(result, 18, 3).ShouldBe((255, 255, 255, 255));
+        Pixel(image, 2, 3).ShouldBe((255, 255, 255, 255)); // the given image is not changed
+    }
+
+    [Fact]
+    public void RenderImported_ShowsTheResultWithoutChangingTheSprites()
+    {
+        var sprites = Read();
+        var tiles = sprites.Tiles.ToArray();
+        var image = SpriteImage.Render(sprites, sprites.Cells[0]);
+        Set(image, 0, 0, (0, 0, 255, 255));
+
+        var imported = SpriteImage.RenderImported(sprites, sprites.Cells[0], image);
+
+        imported.Pixels.ShouldBe(image.Pixels);
+        sprites.Tiles.ShouldBe(tiles);
+    }
+
+    [Fact]
+    public void VisibilityDifferences_CountsOnlyTransparency()
+    {
+        var a = new RgbaImage(3, 1, [1, 2, 3, 255, 0, 0, 0, 0, 9, 9, 9, 255]);
+        var b = new RgbaImage(3, 1, [7, 7, 7, 255, 5, 5, 5, 255, 9, 9, 9, 0]);
+
+        SpriteImage.VisibilityDifferences(a, b).ShouldBe(2);
+    }
+
     private static SpriteSet Read() => new Reader().ReadSprites(NarcFileBuilder.BuildSprites()).Single();
 
     private static void Set(RgbaImage image, int x, int y, (byte R, byte G, byte B, byte A) color)

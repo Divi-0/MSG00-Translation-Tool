@@ -56,7 +56,7 @@ internal sealed class Reader : IReader
         var entries = Narc.Read(narc);
         var byName = entries.ToDictionary(x => x.Name.ToUpperInvariant());
         var anyPalette = entries.FirstOrDefault(x => x.Name.EndsWith(".NCLR", StringComparison.OrdinalIgnoreCase));
-        var sprites = new List<SpriteSet>();
+        var found = new List<(string Name, NarcEntry Cells, NarcEntry Tiles, NarcEntry Palette)>();
 
         foreach (var cells in entries.Where(x => x.Name.EndsWith(".NCER", StringComparison.OrdinalIgnoreCase)))
         {
@@ -67,23 +67,29 @@ internal sealed class Reader : IReader
             }
 
             var palette = byName.GetValueOrDefault($"{name}.NCLR".ToUpperInvariant()) ?? anyPalette;
-            if (palette == null)
+            if (palette != null)
             {
-                continue;
+                found.Add((name, cells, tiles, palette));
             }
-
-            var tileSection = NitroFile.Tiles(narc, tiles);
-            sprites.Add(new SpriteSet
-            {
-                Name = name,
-                BitsPerPixel = tileSection.BitsPerPixel,
-                Colors = NitroFile.Colors(narc, palette),
-                Tiles = narc.AsSpan(tileSection.DataOffset, tileSection.DataLength).ToArray(),
-                Cells = NitroFile.Cells(narc, cells),
-            });
         }
 
-        return sprites;
+        return found.Select(x =>
+        {
+            var tileSection = NitroFile.Tiles(narc, x.Tiles);
+            // a background is an NSCR with the NCGR and NCLR of the same name
+            var paletteBase = x.Palette.Name[..^5].ToUpperInvariant();
+            var usedByBackground = byName.ContainsKey($"{paletteBase}.NSCR") && byName.ContainsKey($"{paletteBase}.NCGR");
+            return new SpriteSet
+            {
+                Name = x.Name,
+                BitsPerPixel = tileSection.BitsPerPixel,
+                Colors = NitroFile.Colors(narc, x.Palette),
+                PaletteName = x.Palette.Name,
+                PaletteIsShared = usedByBackground || found.Count(o => o.Palette.Name == x.Palette.Name) > 1,
+                Tiles = narc.AsSpan(tileSection.DataOffset, tileSection.DataLength).ToArray(),
+                Cells = NitroFile.Cells(narc, x.Cells),
+            };
+        }).ToList();
     }
 }
 

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
@@ -8,10 +9,12 @@ using MsBox.Avalonia.Dto;
 using MsBox.Avalonia.Enums;
 using MSG00.Translation.Application.Features.Graphics;
 using MSG00.Translation.Application.Features.Rom;
+using MSG00.Translation.UI.Controls;
 using MSG00.Translation.UI.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -22,7 +25,7 @@ namespace MSG00.Translation.UI.ViewModels
 {
     /// <summary>
     /// Graphics of a NARC archive like 2D/Briefing.narc: backgrounds (NCLR + NCGR + NSCR) and sprite cells (NCER).
-    /// Export as PNG, edit in an image editor, import (nearest colors of the original palette). See docs/graphics/README.md.
+    /// Export as PNG, edit in an image editor, import (nearest colors of the original palette, or a new palette for 8-bit graphics). See docs/graphics/README.md.
     /// </summary>
     public class GraphicsViewModel : ViewModelBase
     {
@@ -60,7 +63,20 @@ namespace MSG00.Translation.UI.ViewModels
             }
 
             Items = new ObservableCollection<GraphicsItem>(items);
+            foreach (var item in Items)
+            {
+                item.LabelsChanged += (_, _) =>
+                {
+                    if (item == SelectedItem)
+                    {
+                        UpdatePreview();
+                    }
+                };
+            }
         }
+
+        /// <summary>the archive name without folder and extension, e.g. "Briefing"</summary>
+        private string Archive => Path.GetFileNameWithoutExtension(_romPath);
 
         /// <summary>selects the first item; creates the preview bitmap, so it is called on the UI thread after loading</summary>
         public void SelectFirst() => SelectedItem = Items.FirstOrDefault();
@@ -77,10 +93,125 @@ namespace MSG00.Translation.UI.ViewModels
             {
                 if (SetProperty(ref _selectedItem, value))
                 {
+                    SelectedLabel = null;
+                    UpdatePreview();
+                    RaisePropertyChanged(nameof(Labels));
+                    RaisePropertyChanged(nameof(HasPreset));
+                    RaisePropertyChanged(nameof(VisibleHeight));
+                    RaisePropertyChanged(nameof(AllowShared));
+                    RaisePropertyChanged(nameof(IsSprite));
+                }
+            }
+        }
+
+        public ObservableCollection<TextLabel>? Labels => SelectedItem?.Labels;
+
+        private TextLabel? _selectedLabel;
+        public TextLabel? SelectedLabel
+        {
+            get => _selectedLabel;
+            set
+            {
+                if (SetProperty(ref _selectedLabel, value))
+                {
+                    IsPickingFill = false;
+                    IsPickingText = false;
+                }
+            }
+        }
+
+        private bool _isPickingFill;
+        /// <summary>the color picker tool is on: the next click on the picture sets the fill color of the selected label</summary>
+        public bool IsPickingFill
+        {
+            get => _isPickingFill;
+            set
+            {
+                if (SetProperty(ref _isPickingFill, value && SelectedLabel != null))
+                {
+                    if (_isPickingFill)
+                    {
+                        IsPickingText = false;
+                    }
+
+                    RaisePropertyChanged(nameof(IsPicking));
+                }
+            }
+        }
+
+        private bool _isPickingText;
+        /// <summary>the reconstruct tool is on: the next click on the picture picks a color of the old text, whose pixels are then reconstructed</summary>
+        public bool IsPickingText
+        {
+            get => _isPickingText;
+            set
+            {
+                if (SetProperty(ref _isPickingText, value && SelectedLabel != null))
+                {
+                    if (_isPickingText)
+                    {
+                        IsPickingFill = false;
+                    }
+
+                    RaisePropertyChanged(nameof(IsPicking));
+                }
+            }
+        }
+
+        /// <summary>one of the picking tools is on (the preview picks a pixel instead of drawing)</summary>
+        public bool IsPicking => IsPickingFill || IsPickingText;
+
+        public IReadOnlyList<int> Zooms { get; } = [1, 2, 3, 4, 6, 8];
+
+        private int _zoom = 3;
+        public int Zoom
+        {
+            get => _zoom;
+            set => SetProperty(ref _zoom, value);
+        }
+
+        private bool _showLabels = true;
+        /// <summary>off: the item without its labels (to compare)</summary>
+        public bool ShowLabels
+        {
+            get => _showLabels;
+            set
+            {
+                if (SetProperty(ref _showLabels, value))
+                {
                     UpdatePreview();
                 }
             }
         }
+
+        private string _pointerInfo = string.Empty;
+        public string PointerInfo
+        {
+            get => _pointerInfo;
+            set => SetProperty(ref _pointerInfo, value);
+        }
+
+        /// <summary>the DS shows the top 192 rows of a background</summary>
+        public int VisibleHeight => SelectedItem?.IsBackground == true ? 192 : 0;
+
+        public bool IsSprite => SelectedItem is { IsBackground: false };
+
+        public bool AllowShared
+        {
+            get => SelectedItem?.AllowShared ?? false;
+            set
+            {
+                if (SelectedItem is { } item && item.AllowShared != value)
+                {
+                    item.AllowShared = value;
+                    item.HasUnappliedLabels = item.Labels.Count > 0;
+                    RaisePropertyChanged(nameof(AllowShared));
+                }
+            }
+        }
+
+        /// <summary>the tool has an English layout for the selected item</summary>
+        public bool HasPreset => SelectedItem is { } item && LabelLayouts.FindPreset(Archive, item.FileLabel) != null;
 
         private Bitmap? _preview;
         public Bitmap? Preview
@@ -91,7 +222,8 @@ namespace MSG00.Translation.UI.ViewModels
 
         public string Info => SelectedItem?.Info ?? string.Empty;
 
-        public override Task<bool> HasUnappliedChangesAsync() => Task.FromResult(!_narc.AsSpan().SequenceEqual(_applied));
+        public override Task<bool> HasUnappliedChangesAsync() =>
+            Task.FromResult(!_narc.AsSpan().SequenceEqual(_applied) || Items.Any(x => x.HasUnappliedLabels));
 
         public ICommand ExportCommand => new AsyncRelayCommand(ExportAsync);
 
@@ -99,12 +231,41 @@ namespace MSG00.Translation.UI.ViewModels
 
         public ICommand SaveCommand => new AsyncRelayCommand(ApplyAsync);
 
+        public ICommand DrawLabelCommand => new RelayCommand<PixelRect>(DrawLabel);
+
+        public ICommand PickCommand => new RelayCommand<PixelPoint>(Pick);
+
+        public ICommand NoFillCommand => new RelayCommand(NoFill);
+
+        public ICommand CancelPickCommand => new RelayCommand(() =>
+        {
+            IsPickingFill = false;
+            IsPickingText = false;
+        });
+
+        public ICommand DraggedCommand => new RelayCommand<LabelDrag>(Dragged);
+
+        public ICommand UndoCommand => new RelayCommand(Undo);
+
+        public ICommand RedoCommand => new RelayCommand(Redo);
+
+        public ICommand AddLabelCommand => new RelayCommand(AddLabel);
+
+        public ICommand DuplicateLabelCommand => new RelayCommand(DuplicateLabel);
+
+        public ICommand RemoveLabelCommand => new RelayCommand(RemoveLabel);
+
+        public ICommand LoadPresetCommand => new AsyncRelayCommand(LoadPresetAsync);
+
+
         private void UpdatePreview()
         {
-            Preview = SelectedItem is { } item ? PngImageFile.ToBitmap(item.Render()) : null;
+            // without labels: the item as it is in the archive now (after "Apply to ROM": the result of the import)
+            Preview = SelectedItem is { } item ? PngImageFile.ToBitmap(ShowLabels ? item.RenderWithLabels() : item.Render()) : null;
             RaisePropertyChanged(nameof(Info));
         }
 
+        /// <summary>exports what the preview shows (with the labels unless they are hidden)</summary>
         private async Task ExportAsync()
         {
             if (SelectedItem is not { } item)
@@ -112,7 +273,219 @@ namespace MSG00.Translation.UI.ViewModels
                 return;
             }
 
-            await PngImageFile.ExportAsync(_storageProvider, $"{Path.GetFileNameWithoutExtension(_romPath)}__{item.FileLabel}.png", item.Render());
+            await PngImageFile.ExportAsync(_storageProvider, $"{Archive}__{item.FileLabel}.png", ShowLabels ? item.RenderWithLabels() : item.Render());
+        }
+
+        /// <summary>a new label in the area drawn on the preview, with the style of the selected (or last) label</summary>
+        private void DrawLabel(PixelRect area)
+        {
+            if (SelectedItem is not { } item)
+            {
+                return;
+            }
+
+            var label = (SelectedLabel ?? item.Labels.LastOrDefault())?.Copy() ?? new TextLabel { Size = 10, Color = "#FFFFFF" };
+            label.X = area.X;
+            label.Y = area.Y;
+            label.W = area.Width;
+            label.H = area.Height;
+            label.TextX = null;
+            label.Text = "TEXT";
+            item.Labels.Add(label);
+            SelectedLabel = label;
+            Remember(item, new LabelEdit(label, default, area, item.Labels.Count - 1));
+        }
+
+        /// <summary>a label was moved or resized with the mouse</summary>
+        private void Dragged(LabelDrag? drag)
+        {
+            if (SelectedItem is { } item && drag != null)
+            {
+                Remember(item, new LabelEdit(drag.Label, drag.Before, Area(drag.Label)));
+            }
+        }
+
+        private static void Remember(GraphicsItem item, LabelEdit edit)
+        {
+            item.UndoEdits.Push(edit);
+            item.RedoEdits.Clear();
+        }
+
+        /// <summary>Ctrl+Z: takes back the last move, resize or drawn label (edits of labels removed since are skipped)</summary>
+        private void Undo()
+        {
+            if (SelectedItem is not { } item || Next(item.UndoEdits, item) is not { } edit)
+            {
+                return;
+            }
+
+            if (edit.AddedAt is not null)
+            {
+                item.Labels.Remove(edit.Label);
+                SelectedLabel = null;
+            }
+            else
+            {
+                SetArea(edit.Label, edit.Before);
+                SelectedLabel = edit.Label;
+            }
+
+            item.RedoEdits.Push(edit);
+        }
+
+        /// <summary>Ctrl+Y / Ctrl+Shift+Z: does an undone edit again</summary>
+        private void Redo()
+        {
+            if (SelectedItem is not { } item || item.RedoEdits.Count == 0)
+            {
+                return;
+            }
+
+            var edit = item.RedoEdits.Pop();
+            if (edit.AddedAt is { } index)
+            {
+                item.Labels.Insert(Math.Min(index, item.Labels.Count), edit.Label);
+            }
+            else if (item.Labels.Contains(edit.Label))
+            {
+                SetArea(edit.Label, edit.After);
+            }
+            else
+            {
+                return;
+            }
+
+            SelectedLabel = edit.Label;
+            item.UndoEdits.Push(edit);
+        }
+
+        /// <summary>the most recent edit whose label still exists (a drawn label is undone by removing it, so it must exist too)</summary>
+        private static LabelEdit? Next(Stack<LabelEdit> edits, GraphicsItem item)
+        {
+            while (edits.TryPop(out var edit))
+            {
+                if (item.Labels.Contains(edit.Label))
+                {
+                    return edit;
+                }
+            }
+
+            return null;
+        }
+
+        private static PixelRect Area(TextLabel label) => new(label.X, label.Y, label.W, label.H);
+
+        private static void SetArea(TextLabel label, PixelRect area)
+        {
+            label.X = area.X;
+            label.Y = area.Y;
+            label.W = area.Width;
+            label.H = area.Height;
+        }
+
+        private void AddLabel() => DrawLabel(new PixelRect(8, 8, 64, 13));
+
+        /// <summary>a copy of the selected label right below it</summary>
+        private void DuplicateLabel()
+        {
+            if (SelectedItem is not { } item || SelectedLabel is not { } selected)
+            {
+                return;
+            }
+
+            var label = selected.Copy();
+            label.Y += label.H;
+            item.Labels.Insert(item.Labels.IndexOf(selected) + 1, label);
+            SelectedLabel = label;
+        }
+
+        private void RemoveLabel()
+        {
+            if (SelectedItem is not { } item || SelectedLabel is not { } selected)
+            {
+                return;
+            }
+
+            var index = item.Labels.IndexOf(selected);
+            item.Labels.Remove(selected);
+            SelectedLabel = item.Labels.Count > 0 ? item.Labels[Math.Min(index, item.Labels.Count - 1)] : null;
+        }
+
+        /// <summary>
+        /// color picker (or Ctrl+click): the selected label fills its area with the color of the clicked pixel;
+        /// reconstruct tool: the clicked color is a color of the old text, whose pixels are recalculated from the surroundings
+        /// </summary>
+        private void Pick(PixelPoint pixel)
+        {
+            var reconstruct = IsPickingText;
+            IsPickingFill = false;
+            IsPickingText = false;
+            if (SelectedItem is not { } item || SelectedLabel is not { } label)
+            {
+                return;
+            }
+
+            var image = item.LabelBase ?? item.Render();
+            var p = (pixel.Y * image.Width + pixel.X) * 4;
+            var color = $"#{image.Pixels[p]:X2}{image.Pixels[p + 1]:X2}{image.Pixels[p + 2]:X2}";
+            if (reconstruct)
+            {
+                label.AddReconstructColor(color);
+            }
+            else
+            {
+                label.Fill = $"color:{color}";
+            }
+        }
+
+        private void NoFill()
+        {
+            if (SelectedLabel is { } label)
+            {
+                label.Fill = "none";
+            }
+        }
+
+        private async Task LoadPresetAsync()
+        {
+            if (SelectedItem is not { } item || LabelLayouts.FindPreset(Archive, item.FileLabel) is not { } preset)
+            {
+                return;
+            }
+
+            if (item.Labels.Count > 0 && !await ConfirmAsync("Auto", "Replace the labels of this item with the label boxes shipped with the tool (placeholder texts)?"))
+            {
+                return;
+            }
+
+            item.SetLabels(preset.Labels, preset.AllowShared);
+            SelectedLabel = null;
+            RaisePropertyChanged(nameof(AllowShared));
+        }
+
+        /// <summary>paints the labels onto the item and imports the result, like an edited PNG</summary>
+        /// <returns>false when the image was refused; notes about sprite pixels that are not as painted</returns>
+        private async Task<(bool Applied, List<string> Notes)> ApplyLabelsAsync(GraphicsItem item)
+        {
+            var (image, reverted, notAsPainted) = item.LabelImageToImport();
+            var notes = new List<string>();
+            if (!await ImportImageAsync(item, image, $"Apply to ROM: {item.Label}", askOnlyWhenNeeded: true))
+            {
+                return (false, notes);
+            }
+
+            if (reverted > 0)
+            {
+                notes.Add($"{item.Label}: {reverted} changed pixels lie on sprite tiles that are used more than once in this cell (plates, frames) and were left as they were, "
+                    + "otherwise the change would show on every copy. Keep the text inside the area of the old text, or tick \"Allow shared tiles\" when the other copies are hidden.");
+            }
+
+            if (notAsPainted > 0)
+            {
+                notes.Add($"{item.Label}: {notAsPainted} pixels made transparent still show the plate behind them: its tiles are used more than once in this cell and are not cleared.");
+            }
+
+            return (true, notes);
         }
 
         /// <summary>
@@ -125,30 +498,68 @@ namespace MSG00.Translation.UI.ViewModels
                 return;
             }
 
-            var newPalette = item.CanCreatePalette && await ConfirmAsync("Import", "Make a new palette from the image?\n\n"
-                + "Yes: the 255 colors of the background are replaced by the best colors for this image (smooth gradients, new colors). "
-                + "Other layers of the same screen (text, windows) may use colors of this palette and change color too, check the result in the game.\n\n"
+            if (await ImportImageAsync(item, image, "Import") && item.LabelBase != null)
+            {
+                // labels are painted on the imported image from now on (e.g. a background cleaned in an image editor)
+                item.LabelBase = item.Render();
+                item.HasUnappliedLabels = item.Labels.Count > 0;
+                UpdatePreview();
+            }
+        }
+
+        /// <param name="askOnlyWhenNeeded">labels: ask for a new palette only when the picture has colors the palette lacks</param>
+        /// <returns>false when the image was refused</returns>
+        private async Task<bool> ImportImageAsync(GraphicsItem item, RgbaImage image, string title, bool askOnlyWhenNeeded = false)
+        {
+            var newPalette = item.CanCreatePalette && !(askOnlyWhenNeeded && item.FitsPalette(image)) && await ConfirmAsync(title, "Make a new palette from the image?\n\n" + item.NewPaletteInfo + "\n\n"
                 + "No: the image keeps the current palette (every pixel gets the nearest of its colors).");
 
             try
             {
                 _narc = item.Import(image, _narc, _writer, newPalette);
+                item.HasUnappliedLabels = false;
                 UpdatePreview();
+                return true;
             }
             catch (InvalidOperationException e)
             {
-                await ShowMessageAsync("Import", e.Message);
+                await ShowMessageAsync(title, e.Message);
+                return false;
             }
         }
 
         /// <summary>
-        /// Writes the archive into the ROM kept in memory; "Save ROM as" writes the new .nds.
+        /// Paints the changed labels of all items into the archive, then writes the archive into the ROM kept in
+        /// memory; "Save ROM as" writes the new .nds.
         /// </summary>
         private async Task ApplyAsync()
         {
+            var notes = new List<string>();
+            var refused = new List<string>();
+            foreach (var item in Items.Where(x => x.HasUnappliedLabels && x.Labels.Count > 0).ToList())
+            {
+                var (applied, itemNotes) = await ApplyLabelsAsync(item);
+                notes.AddRange(itemNotes);
+                if (!applied)
+                {
+                    refused.Add(item.Label);
+                }
+            }
+
             _romService.ReplaceFile(_romPath, _narc);
             _applied = _narc;
-            await ShowMessageAsync("Applied", $"{_romPath} was updated in the opened ROM.\nUse \"Save ROM as\" to write a new .nds file.");
+            var message = $"{_romPath} was updated in the opened ROM.\nUse \"Save ROM as\" to write a new .nds file.";
+            if (refused.Count > 0)
+            {
+                message += $"\n\nThe labels of {string.Join(", ", refused)} could not be applied.";
+            }
+
+            if (notes.Count > 0)
+            {
+                message += "\n\n" + string.Join("\n\n", notes) + "\n\nUntick \"Show labels\" to see the picture as it is now in the archive.";
+            }
+
+            await ShowMessageAsync("Applied", message);
         }
 
         private static async Task ShowMessageAsync(string title, string message)
@@ -180,6 +591,9 @@ namespace MSG00.Translation.UI.ViewModels
         }
     }
 
+    /// <summary>a label moved or resized with the mouse (area before and after), or drawn (<paramref name="AddedAt"/> = its index)</summary>
+    public sealed record LabelEdit(TextLabel Label, PixelRect Before, PixelRect After, int? AddedAt = null);
+
     /// <summary>a background or one sprite cell of the archive</summary>
     public sealed class GraphicsItem
     {
@@ -187,9 +601,96 @@ namespace MSG00.Translation.UI.ViewModels
         private readonly SpriteSet? _sprites;
         private readonly SpriteCell? _cell;
 
+        /// <summary>the text labels painted onto the item (<see cref="LabelPainter"/>)</summary>
+        public ObservableCollection<TextLabel> Labels { get; } = new();
+
+        /// <summary>keep sprite changes on tiles used more than once in the cell (see <see cref="SpriteImage.RevertSharedTiles"/>)</summary>
+        public bool AllowShared { get; set; }
+
+        /// <summary>the image the labels are painted on: the item as it was when the first label was added (or after the last PNG import)</summary>
+        public RgbaImage? LabelBase { get; set; }
+
+        /// <summary>labels changed since they were last applied to the archive</summary>
+        public bool HasUnappliedLabels { get; set; }
+
+        /// <summary>mouse edits of the labels (move, resize, draw) for Ctrl+Z, most recent on top</summary>
+        public Stack<LabelEdit> UndoEdits { get; } = new();
+
+        /// <summary>undone mouse edits for Ctrl+Y</summary>
+        public Stack<LabelEdit> RedoEdits { get; } = new();
+
+        /// <summary>a label was added, removed or changed</summary>
+        public event EventHandler? LabelsChanged;
+
+        public bool IsBackground => _background != null;
+
+        /// <summary>the item with its labels painted on</summary>
+        public RgbaImage RenderWithLabels()
+        {
+            var image = LabelBase ?? Render();
+            return Labels.Count > 0 ? LabelPainter.Paint(image, Labels) : image;
+        }
+
+        /// <summary>
+        /// The painted image to import: for sprite cells, pixels that would land on tiles used more than once in the
+        /// cell are set back unless <see cref="AllowShared"/>.
+        /// </summary>
+        /// <returns>also how many pixels were set back, and how many stay visible or hidden other than painted
+        /// (a cleared pixel over plate tiles used more than once in the cell is not cleared)</returns>
+        public (RgbaImage Image, int Reverted, int NotAsPainted) LabelImageToImport()
+        {
+            var image = RenderWithLabels();
+            if (_cell == null)
+            {
+                return (image, 0, 0);
+            }
+
+            var (result, reverted) = AllowShared ? (image, 0) : SpriteImage.RevertSharedTiles(_cell, Render(), image);
+            return (result, reverted, SpriteImage.VisibilityDifferences(result, SpriteImage.RenderImported(_sprites!, _cell, result)));
+        }
+
+        public void SetLabels(IEnumerable<TextLabel> labels, bool allowShared)
+        {
+            LabelBase ??= Render();
+            AllowShared = allowShared;
+            // one by one (not Clear) so the removed labels are unsubscribed
+            while (Labels.Count > 0)
+            {
+                Labels.RemoveAt(Labels.Count - 1);
+            }
+
+            foreach (var label in labels)
+            {
+                Labels.Add(label);
+            }
+        }
+
+        private void OnLabelsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            foreach (var label in e.OldItems?.OfType<TextLabel>() ?? [])
+            {
+                label.PropertyChanged -= OnLabelChanged;
+            }
+
+            foreach (var label in e.NewItems?.OfType<TextLabel>() ?? [])
+            {
+                label.PropertyChanged += OnLabelChanged;
+            }
+
+            OnLabelChanged(sender, EventArgs.Empty);
+        }
+
+        private void OnLabelChanged(object? sender, EventArgs e)
+        {
+            LabelBase ??= Render();
+            HasUnappliedLabels = true;
+            LabelsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         public GraphicsItem(Background background)
         {
             _background = background;
+            Labels.CollectionChanged += OnLabelsChanged;
             Label = $"{background.Name.Split('/').Last()} (background)";
             FileLabel = background.Name.Split('/').Last();
         }
@@ -198,6 +699,7 @@ namespace MSG00.Translation.UI.ViewModels
         {
             _sprites = sprites;
             _cell = cell;
+            Labels.CollectionChanged += OnLabelsChanged;
             Label = $"{sprites.Name.Split('/').Last()} #{cell.Index}";
             FileLabel = $"{sprites.Name.Split('/').Last()}#{cell.Index}";
         }
@@ -213,10 +715,34 @@ namespace MSG00.Translation.UI.ViewModels
 
         public RgbaImage Render() => _background != null ? BackgroundImage.Render(_background) : SpriteImage.Render(_sprites!, _cell!);
 
-        /// <summary>8-bit backgrounds can get a new palette made from the imported image</summary>
-        public bool CanCreatePalette => _background != null && BackgroundPalette.CanCreate(_background);
+        /// <summary>every visible pixel of the image has a color of the palette (in DS colors, 5 bits per channel): a new palette is not needed</summary>
+        public bool FitsPalette(RgbaImage image)
+        {
+            static int Ds(byte r, byte g, byte b) => (r >> 3) << 10 | (g >> 3) << 5 | b >> 3;
+            var palette = (_background?.Colors ?? _sprites!.Colors).Select(c => Ds(c.R, c.G, c.B)).ToHashSet();
+            for (var p = 0; p < image.Pixels.Length; p += 4)
+            {
+                if (image.Pixels[p + 3] >= 128 && !palette.Contains(Ds(image.Pixels[p], image.Pixels[p + 1], image.Pixels[p + 2])))
+                {
+                    return false;
+                }
+            }
 
-        /// <param name="newPalette">backgrounds: replace the palette with one made from the image (<see cref="BackgroundPalette"/>)</param>
+            return true;
+        }
+
+        /// <summary>8-bit backgrounds and 8-bit sprites with a palette of their own can get a new palette made from the imported image</summary>
+        public bool CanCreatePalette => _background != null ? BackgroundPalette.CanCreate(_background) : SpritePalette.CanCreate(_sprites!, _cell!);
+
+        /// <summary>what "Yes" does, for the question before the import</summary>
+        public string NewPaletteInfo => _background != null
+            ? "Yes: the 255 colors of the background are replaced by the best colors for this image (smooth gradients, new colors). "
+              + "Other layers of the same screen (text, windows) may use colors of this palette and change color too, check the result in the game."
+            : $"Yes: the 255 colors of {_sprites!.Name.Split('/').Last()} are replaced by the best colors for this image together with "
+              + "all other cells of it (animation frames); the other cells keep their look as well as the new colors allow. "
+              + "Other sprites of the same screen may use colors of this palette and change color too, check the result in the game.";
+
+        /// <param name="newPalette">replace the palette with one made from the image (<see cref="BackgroundPalette"/>, <see cref="SpritePalette"/>)</param>
         /// <returns>the archive with the imported image</returns>
         public byte[] Import(RgbaImage image, byte[] narc, IWriter writer, bool newPalette = false)
         {
@@ -243,7 +769,15 @@ namespace MSG00.Translation.UI.ViewModels
                 return writer.Write(narc, _background);
             }
 
-            _sprites!.Tiles = SpriteImage.Import(_sprites, _cell!, image);
+            if (newPalette)
+            {
+                (_sprites!.Colors, _sprites.Tiles) = SpritePalette.Import(_sprites, _cell!, image);
+            }
+            else
+            {
+                _sprites!.Tiles = SpriteImage.Import(_sprites, _cell!, image);
+            }
+
             return writer.Write(narc, _sprites);
         }
 

@@ -40,16 +40,20 @@ internal static class NarcFileBuilder
     /// transparent, tile 2 = blue.
     /// Cell 0: OAM 8×8 tile 1 at (0, 0) in front of OAM 8×8 tile 0 at (0, 0) and OAM 8×8 tile 2 at (8, 0).
     /// Cell 1: OAM tile 0 alone (another animation frame showing the hidden tile).
+    /// 8 bpp: the same with 256-color OAMs, plus tile 3 = green and cell 2 = OAM tile 3 alone (tiles of its own).
     /// </summary>
-    public static byte[] BuildSprites()
+    public static byte[] BuildSprites(int bitsPerPixel = 4)
     {
         var red = Enumerable.Repeat((byte)1, 64).ToArray();
         var greenHalf = Enumerable.Range(0, 64).Select(i => (byte)(i % 8 < 4 ? 2 : 0)).ToArray();
         var blue = Enumerable.Repeat((byte)3, 64).ToArray();
-        var tiles = new[] { red, greenHalf, blue }.SelectMany(t => Pack(t, 4)).ToArray();
+        var green = Enumerable.Repeat((byte)2, 64).ToArray();
+        var tiles = (bitsPerPixel == 8 ? new[] { red, greenHalf, blue, green } : new[] { red, greenHalf, blue }).SelectMany(t => Pack(t, bitsPerPixel)).ToArray();
 
-        // OAM: attr0 = y (square shape, 16 colors), attr1 = x (size 8×8), attr2 = tile
-        ushort[][] cells = [[0, 0, 1, 0, 0, 0, 0, 8, 2], [0, 0, 0]];
+        // OAM: attr0 = y (square shape, 16 or 256 colors), attr1 = x (size 8×8), attr2 = tile (units of 32 bytes)
+        ushort[][] cells = bitsPerPixel == 8
+            ? [[0x2000, 0, 2, 0x2000, 0, 0, 0x2000, 8, 4], [0x2000, 0, 0], [0x2000, 0, 6]]
+            : [[0, 0, 1, 0, 0, 0, 0, 8, 2], [0, 0, 0]];
         var cellTable = new List<byte>();
         var oams = new List<byte>();
         foreach (var cell in cells)
@@ -72,7 +76,7 @@ internal static class NarcFileBuilder
         return Narc(
         [
             ($"{SpriteName}.NCER", NitroFile("RECN", "KBEC", section.ToArray())),
-            ($"{SpriteName}.NCGR", Ncgr(tiles, 4)),
+            ($"{SpriteName}.NCGR", Ncgr(tiles, bitsPerPixel)),
             ($"{SpriteName}.NCLR", Nclr(8)),
         ]);
     }

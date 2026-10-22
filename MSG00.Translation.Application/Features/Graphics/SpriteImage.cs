@@ -47,8 +47,10 @@ public static class SpriteImage
     }
 
     /// <summary>new tile data with the image written into the tiles of the cell; the sprite set itself is not changed</summary>
+    /// <param name="before">the cell as it looked before (default: rendered now); pixels equal to it are not written.
+    /// Given by <see cref="SpritePalette"/>, whose new colors change how the unchanged pixels render.</param>
     /// <exception cref="InvalidOperationException">the image does not have the size of the cell</exception>
-    public static byte[] Import(SpriteSet sprites, SpriteCell cell, RgbaImage image)
+    public static byte[] Import(SpriteSet sprites, SpriteCell cell, RgbaImage image, RgbaImage? before = null)
     {
         if (image.Width != cell.Width || image.Height != cell.Height)
         {
@@ -58,8 +60,8 @@ public static class SpriteImage
         // only changed pixels are written, each into the front-most OAM covering it; OAMs behind are only touched
         // to clear a pixel made transparent, and never when their tiles are used several times in the cell (plates,
         // frames). Unchanged pixels keep their tiles exactly.
-        var before = Render(sprites, cell);
-        var sharedInCell = cell.Oams.Select(o => cell.Oams.Count(x => x.TileOffset == o.TileOffset) > 1).ToArray();
+        before ??= Render(sprites, cell);
+        var sharedInCell = SharedInCell(cell);
         var front = FrontOams(cell, sharedInCell);
         var tiles = sprites.Tiles.ToArray();
         var nearest = new Dictionary<(int Rgb, int Palette), byte>();
@@ -92,12 +94,56 @@ public static class SpriteImage
         return tiles;
     }
 
+    /// <summary>how the cell looks after <see cref="Import"/> of the image; the sprite set is not changed</summary>
+    public static RgbaImage RenderImported(SpriteSet sprites, SpriteCell cell, RgbaImage image) => Render(new SpriteSet
+    {
+        Name = sprites.Name,
+        BitsPerPixel = sprites.BitsPerPixel,
+        Colors = sprites.Colors,
+        PaletteName = sprites.PaletteName,
+        PaletteIsShared = sprites.PaletteIsShared,
+        Tiles = Import(sprites, cell, image),
+        Cells = sprites.Cells,
+    }, cell);
+
+    /// <returns>pixels that are transparent in one image and visible in the other (colors are not compared)</returns>
+    public static int VisibilityDifferences(RgbaImage a, RgbaImage b) =>
+        Enumerable.Range(0, a.Width * a.Height).Count(i => a.Pixels[i * 4 + 3] >= 128 != b.Pixels[i * 4 + 3] >= 128);
+
+    /// <summary>
+    /// Sets changed pixels back to <paramref name="before"/> where the import would write them into tiles used more
+    /// than once in the cell (plates, frames: the change would show up on every copy), or where no OAM covers them.
+    /// </summary>
+    /// <returns>the image with those pixels reverted, and how many were reverted</returns>
+    public static (RgbaImage Image, int Reverted) RevertSharedTiles(SpriteCell cell, RgbaImage before, RgbaImage image)
+    {
+        var sharedInCell = SharedInCell(cell);
+        var front = FrontOams(cell, sharedInCell);
+        var pixels = (byte[])image.Pixels.Clone();
+        var reverted = 0;
+        for (var pixel = 0; pixel < front.Length; pixel++)
+        {
+            var p = pixel * 4;
+            if (!SamePixel(before.Pixels, pixels, p) && (front[pixel] < 0 || sharedInCell[front[pixel]]))
+            {
+                Array.Copy(before.Pixels, p, pixels, p, 4);
+                reverted++;
+            }
+        }
+
+        return (image with { Pixels = pixels }, reverted);
+    }
+
+    /// <summary>per OAM of the cell: its tiles are used by several OAMs of the cell (plates, frames)</summary>
+    internal static bool[] SharedInCell(SpriteCell cell) =>
+        cell.Oams.Select(o => cell.Oams.Count(x => x.TileOffset == o.TileOffset) > 1).ToArray();
+
     /// <summary>
     /// per pixel of the cell: the OAM a changed pixel is written to, -1 for none. That is the front-most OAM covering
     /// it with tiles of its own (e.g. a text part behind a shared selection frame); when all covering OAMs use shared
     /// tiles, the front-most one.
     /// </summary>
-    private static int[] FrontOams(SpriteCell cell, bool[] sharedInCell)
+    internal static int[] FrontOams(SpriteCell cell, bool[] sharedInCell)
     {
         var front = Enumerable.Repeat(-1, cell.Width * cell.Height).ToArray();
         for (var i = cell.Oams.Count - 1; i >= 0; i--)
@@ -125,7 +171,7 @@ public static class SpriteImage
         a[p + 3] < 128 && b[p + 3] < 128 || a[p + 3] >= 128 && b[p + 3] >= 128 && a[p] == b[p] && a[p + 1] == b[p + 1] && a[p + 2] == b[p + 2];
 
     /// <summary>byte of a pixel of an OAM (x, y inside the OAM as shown, flips applied); for 4 bpp also which nibble</summary>
-    private static (int Offset, bool HighNibble) PixelOffset(SpriteSet sprites, Oam oam, int x, int y)
+    internal static (int Offset, bool HighNibble) PixelOffset(SpriteSet sprites, Oam oam, int x, int y)
     {
         var tx = oam.HorizontalFlip ? oam.Width - 1 - x : x;
         var ty = oam.VerticalFlip ? oam.Height - 1 - y : y;
@@ -137,7 +183,7 @@ public static class SpriteImage
     }
 
     /// <summary>16 colors per palette; 8-bit OAMs use 256 (extended palettes when the NCLR has more than 256 colors)</summary>
-    private static int PaletteStart(SpriteSet sprites, Oam oam) => oam.Is8Bit
+    internal static int PaletteStart(SpriteSet sprites, Oam oam) => oam.Is8Bit
         ? sprites.Colors.Count > 256 ? oam.Palette * 256 : 0
         : oam.Palette * 16;
 

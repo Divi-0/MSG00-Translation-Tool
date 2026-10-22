@@ -6,7 +6,7 @@ Many labels are pictures, not text. Examples:
 - the button config panels;
 - the result screen.
 
-They live in the 2D/*.narc archives (300 archives in the ROM). The ROM browser shows them under **Graphics**. Each archive opens with a list of its backgrounds and sprite cells, with preview, Export PNG, Import PNG and Apply to ROM.
+They live in the 2D/*.narc archives (300 archives in the ROM). The ROM browser shows them under **Graphics**. Each archive opens with a list of its backgrounds and sprite cells, with preview, Export PNG, Import PNG, text labels (see below) and Apply to ROM.
 
 ## Formats
 
@@ -46,6 +46,13 @@ They live in the 2D/*.narc archives (300 archives in the ROM). The ROM browser s
 - **Import:** only **changed** pixels are written. Each one goes into the tiles of the **front-most OAM** covering it, as the nearest color of that OAM's palette.
   - A pixel made transparent is cleared in every OAM covering it.
   - Unchanged pixels keep their bytes, so tiles shown with other palettes stay as they were (e.g. a selected button is the same tiles with an orange palette).
+- **New palette (8-bit sprites with an NCLR of their own):** on import the editor asks whether to make a new palette (`SpritePalette`).
+  - All cells of a set use the same colors. So the new colors (median cut + k-means, as for backgrounds) come from the imported image together with every other cell as it is shown now. Pixels in tiles the import overwrites are left out.
+  - Every tile drawn with the palette then gets the nearest new color, and the image is imported as above. Color 0 stays.
+  - Extended palettes (more than 256 colors): only the 256-color palettes the imported cell uses are made new. If a tile of the cell is also shown with another palette, the import is refused.
+  - Not offered for 4-bit sprites (16-color sub-palettes, tiles often shown with several of them) or when another sprite set or a background of the archive uses the same NCLR.
+  - Risk: other sprites of the same screen may use colors of the OBJ palette, so check the result in the game.
+  - Example: the title logo `ZZZ_TITLE` / `Trial_TITLE_Font` (one 256-color palette for all 13 frames of the logo animation).
 - **Shared tiles:**
   - Cells share tiles: animation frames, selected states. Changing one cell changes all of them, which is wanted.
   - Plates and frames are often a few tiles used many times. Text usually is an OAM of its own in front of them. New text must stay inside the area of the old text's OAMs; otherwise it lands in the shared plate tiles and appears on every plate.
@@ -56,6 +63,49 @@ They live in the 2D/*.narc archives (300 archives in the ROM). The ROM browser s
 All of these come back byte-identical when unchanged and pixel-identical after export → import:
 - 336 backgrounds;
 - 67 sprite sets with 4779 cells.
+
+## Text labels (`LabelPainter`, `TextLabel`)
+
+Instead of editing a PNG, text can be put on a background or sprite cell in the editor itself. A label is an area plus:
+- how the old text is removed (**Remove old text**): `col:X` copies a clean column into every row of the area, `row:Y` a clean row into every column, `rect:X,Y` the same-size area from X,Y, `color:#RRGGBB` fills, `lerp:X0,X1` blends a horizontal gradient between two clean columns, `clear` makes it transparent, `reconstruct:#RRGGBB,…,tolerance` recalculates only the pixels of the old text (see below), `none` keeps it;
+- the new text (Enter starts a new line), font, size in pixels, bold/italic, color (`auto` = brightest frequent color of the old text), outline, shadow, alignment (or a fixed start x), vertical offset and letter spacing.
+
+Labels are painted in order, each on the result of the ones before.
+
+**Editing:**
+- Drag on an empty spot of the preview to add a label (it takes the style of the selected or last label); drag inside a label to move it, drag its yellow corner to resize it.
+- Ctrl+Z undoes these mouse edits (move, resize, drawn label) one by one per picture, Ctrl+Y or Ctrl+Shift+Z does them again. The keys follow the keyboard layout (on QWERTZ the keys marked Z and Y). Edits in the label panel are not part of it; text boxes have their own Ctrl+Z.
+- **Remove old text (fill color)** works like the color picker in Paint: click **Pick**, then a pixel in the picture; the area of the selected label is filled with that color (`color:#RRGGBB`) and the tool switches off (Esc cancels, Ctrl+click picks without the button). **None** keeps the old text. **Reconstruct** (see below) removes only the letters. The other fills (`col`, `row`, `rect`, `lerp`, `clear`) come from Auto or a label file; the panel says what they do, and picking a color replaces them.
+- The dotted line on backgrounds marks the end of the screen (row 192).
+- **Auto** loads the label boxes shipped with the tool (`Features/Graphics/LabelPresets.json`, the layouts of the translated screens below): areas, fills, fonts, sizes and colors, with the placeholder `TEXT` instead of a text (one per line; symbols around a text stay, e.g. `■  TEXT  ■` for the MISSION SELECT title; boxes without text stay empty). The translation is typed in by the user.
+- **Apply to ROM** first paints the changed labels of all pictures and imports them like an edited PNG, then writes the archive into the opened ROM. The new-palette question only appears when a picture has colors its palette lacks (a text color or smooth edges not in the palette); a PNG import always asks. The labels are always painted on the picture as it was when the first label was added; after an Import PNG they are painted on the imported picture (e.g. a background cleaned in an image editor).
+- **Show labels** off shows the picture as it is in the archive now: before Apply to ROM without them, after it the imported result.
+
+**Reconstruct** (`LabelPainter.Reconstruct`): click **Reconstruct**, then a pixel of the old text. Only the pixels of the old text are replaced, the background between and around the letters stays:
+- Old text = pixels in the box whose color is within the **tolerance** (largest difference of R, G or B, default 48) of the picked color. Without a picked color, the brightest frequent color of the box is used.
+- Further colors (Reconstruct again, e.g. a black shadow) only count within 2 px of pixels of the first color, so the same color in the background is not taken for text.
+- The letters and the 1 px around them are filled from their surroundings (`Inpainting.Smooth`: each pixel the average of its four neighbors, filled from the edge inward, then smoothed until nothing changes visibly). Gradients, plates and plate edges go on through the letters.
+- The pixels around the letters are then checked against that result. Background stays: pixels that differ by at most 64. The letters' edge is replaced: pixels that differ more, and pixels in a direction where at least 60% of the letter pixels have a noticeably different neighbor, i.e. a shadow or outline even only slightly darker than the background. Noticeably means by at least 16 and at least 3 × the busyness of the background, the 75th percentile of the differences of neighboring background pixels. The letters and their edge are then filled again.
+- Each filled pixel takes the nearest color found within 6 px (`Inpainting.Snap`, when at most 32 away). DS backgrounds are made of few palette colors, so plates, gradients and fine two-color patterns (the emblem texture behind "Mission Details") get their exact colors instead of colors in between.
+- A texture behind the letters is continued with its colors but not redrawn; on detailed art the letter shapes can stay faintly visible.
+- Raise the tolerance when parts of the old text remain, lower it when background pixels around the text change too. Shadows that lie 2 px or more from the letters (the black block under ミ in "ミッション 内容") need their color picked with Reconstruct.
+- The editor repaints the labels on every change; a box whose surroundings and settings did not change takes its last result (cache), so dragging another box stays fast.
+
+**How it was measured:** text ("Mission Details", white on dark, dark with a light edge on light backgrounds) was painted onto 12 text-free areas of real backgrounds of the ROM (plates, panels, metal, gradients, character art) in 6 styles (plain, black/white shadow with and without picking it, anti-aliased, outline, soft shadow), reconstructed, and compared with the clean original. Compared with the first version (smooth fill of the letters and the 1 px around them):
+
+| | first version | now |
+|---|---|---|
+| average error per text pixel (0–255) | 27.3 | 16.5 |
+| visible errors (pixels off by more than 2 × the background's busyness, at least 16) | 7122 | 3846 |
+| text pixels restored exactly | 6.9% | 43.7% |
+
+Tried and left out: copying patches of the surroundings (exemplar-based inpainting; wrong brightness in gradients, 47 instead of 28), interpolating along lines (good at plate edges, bad on soft backgrounds) and thresholds that depend on the busyness alone (they also repaint texture).
+
+**Text rendering:** SkiaSharp, crisp pixels (no anti-aliasing) unless **Smooth** is ticked. Letters are placed one by one at whole pixels with their hinted widths, which are made for the pixel size, so letters do not touch. Hinted text is wider than the font's nominal width (what GDI+ and image editors keep). To stay about as wide, whole pixels are taken from the widest gaps between the letters' ink, with at least 1 px between letters and a word gap as wide as one space (rounded). Regular Tahoma comes out like the GDI+ test images; bold text can be 1–2 px wider. Because the letters are placed one by one there are no ligatures (Tahoma's "fl" ligature looks like "A"). Characters a font does not have come from a fallback font.
+
+**Sprites:**
+- Changed pixels on tiles used more than once in the cell (plates, frames) are set back before the import, otherwise the change would show on every copy; Apply to ROM reports how many. Tick **Allow shared tiles** when the other copies are hidden (`allowShared` in the JSON).
+- The import never clears pixels of plates whose tiles are used several times in the cell, so a `clear` fill over such a plate still shows the plate afterwards; Apply to ROM reports these pixels too. Example: the Auto labels of `KEY_OBJ` #1 (TYPE B panel).
 
 ## Translated screens (test ROM, October 2026)
 
@@ -84,13 +134,8 @@ All of these come back byte-identical when unchanged and pixel-identical after e
 
 **Layout limits on the mission details screen:** the faction icons and influence dashes are sprites drawn over `Briefing2_2B_BG`.
 - Faction names are centred right of the icons (x ≈ 74).
-- The 影響度 label must end before x 163, so "IMPACT" fits but "INFLUENCE" does not.
+- The 影響度 label must end before x 163: "IMPACT" or "Influence" fit, "INFLUENCE" does not. The test image used "Influence" with a hair space (U+200A) between f and l, because Tahoma's f touches the l at 10 px in GDI+.
 
 ## How the English images were made
 
-The test pictures were painted by the harness from a JSON spec (`claudetemp/gfx_spec.json`). Per item, each label gives:
-- the area;
-- how the old text is removed (`col:X` copies a clean column per row, `lerp:X0,X1` blends a horizontal gradient, `clear` makes it transparent, `color:#hex`);
-- the English text, font, colors and outline.
-
-The resulting `archive__item.png` files (in `claudetemp/gfx`) are what a user would import in the app.
+The test pictures were painted by a harness (GDI+) from a JSON spec in the same format as the label JSON; its boxes are shipped for the **Auto** button (`Features/Graphics/LabelPresets.json`; the editor replaces its English texts by placeholders).

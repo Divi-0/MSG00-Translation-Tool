@@ -1,0 +1,185 @@
+[
+  // mission details, top screen (also in Common and LogueCommon)
+  { "archive": "Briefing", "item": "Briefing2_2B_BG", "also": ["Common__Briefing2_2B_BG", "LogueCommon__Briefing2_2B_BG"], "labels": [
+    { "x": 66, "y": 1, "w": 124, "h": 13, "fill": "col:60", "text": "■  SITUATION FORECAST  ■", "size": 10, "color": "#FFFFFF" },
+    // faction icons (sprites) cover x 25..46, the influence dashes (sprites) start at x 163
+    { "x": 28, "y": 26, "w": 74, "h": 12, "fill": "col:30", "text": "UNION", "textX": null, "size": 10, "color": "#FFFFFF", "align": "center", "dy": 0 },
+    { "x": 28, "y": 50, "w": 74, "h": 12, "fill": "col:30", "text": "HRL", "size": 10, "color": "#FFFFFF" },
+    { "x": 28, "y": 74, "w": 74, "h": 13, "fill": "col:30", "text": "AEU", "size": 10, "color": "#FFFFFF" },
+    // 影響度: "INFLUENCE" is too wide for 44 px, "Influence" has a hair space (U+200A) between f and l (Tahoma's f touches the l)
+    { "x": 118, "y": 26, "w": 44, "h": 12, "fill": "col:116", "text": "Inf luence", "size": 10, "color": "#FFFFFF", "align": "left" },
+    { "x": 118, "y": 50, "w": 44, "h": 12, "fill": "col:116", "text": "Inf luence", "size": 10, "color": "#FFFFFF", "align": "left" },
+    { "x": 118, "y": 74, "w": 44, "h": 13, "fill": "col:116", "text": "Inf luence", "size": 10, "color": "#FFFFFF", "align": "left" },
+    { "x": 10, "y": 98, "w": 92, "h": 14, "fill": "col:104", "text": "Mission Details", "size": 10, "color": "#FFFFFF", "align": "left" }
+  ] },
+
+  // pilot select, top screen: battle info / tactical support plates (dark text on orange)
+  { "archive": "Briefing", "item": "Briefing2_4_BG", "labels": [
+    { "x": 92, "y": 18, "w": 72, "h": 13, "fill": "col:91", "text": "BATTLE INFO", "size": 10, "bold": true, "color": "#181818" },
+    { "x": 92, "y": 66, "w": 72, "h": 13, "fill": "col:91", "text": "TAC. SUPPORT", "size": 10, "bold": true, "color": "#181818" }
+  ] },
+
+  // pilot stats (white bold italic like "HP")
+  { "archive": "Briefing", "item": "Briefing_2_3BG", "labels": [
+    { "x": 16, "y": 34, "w": 52, "h": 13, "fill": "col:13", "text": "SHOOTING", "size": 9, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "align": "left" },
+    { "x": 16, "y": 58, "w": 52, "h": 13, "fill": "col:13", "text": "MELEE", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "align": "left" },
+    { "x": 16, "y": 82, "w": 52, "h": 13, "fill": "col:13", "text": "DEFENSE", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "align": "left" },
+    { "x": 16, "y": 106, "w": 52, "h": 13, "fill": "col:13", "text": "MOBILITY", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "align": "left" },
+    { "x": 16, "y": 128, "w": 60, "h": 17, "fill": "col:13", "text": "TYPE", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "align": "left" },
+    { "x": 16, "y": 152, "w": 60, "h": 18, "fill": "col:13", "text": "STRONG VS.", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "align": "left" }
+  ] },
+
+  // button config panels: every word is its own part in front of shared plate tiles; panel #1 shows all words complete
+  // (in #0 / #2 the game hides half of 格闘 behind a plate end), so the words are painted there; the type buttons per panel
+  { "archive": "Briefing", "item": "KEY_OBJ#1", "labels": [
+    { "x": 28, "y": 1, "w": 116, "h": 16, "fill": "clear", "text": "LOCK ON DEF. TARGET", "size": 9, "bold": true, "color": "#000000" },
+    { "x": 54, "y": 24, "w": 56, "h": 16, "fill": "clear", "text": "LOCK ON", "size": 9, "bold": true, "color": "#000000" },
+    { "x": 198, "y": 25, "w": 40, "h": 16, "fill": "clear", "text": "GUARD", "size": 9, "bold": true, "color": "#000000" },
+    { "x": 183, "y": 49, "w": 32, "h": 16, "fill": "clear", "text": "UP", "size": 9, "bold": true, "color": "#000000", "textX": 190 },
+    { "x": 156, "y": 73, "w": 32, "h": 16, "fill": "clear", "text": "MELEE", "size": 9, "bold": false, "color": "#000000" },
+    { "x": 212, "y": 73, "w": 32, "h": 16, "fill": "clear", "text": "DOWN", "size": 9, "bold": false, "color": "#000000", "textX": 214 },
+    { "x": 183, "y": 97, "w": 32, "h": 16, "fill": "clear", "text": "FIRE", "size": 9, "bold": true, "color": "#000000" },
+    { "x": 32, "y": 121, "w": 32, "h": 16, "fill": "clear", "text": "MOVE", "size": 9, "bold": true, "color": "#000000" },
+    { "x": 128, "y": 121, "w": 124, "h": 16, "fill": "clear", "text": "TRANSFORM (KYRIOS)", "size": 9, "bold": true, "color": "#000000" },
+    // awakening button (SELECT or touch), only shown in the game: word part at x 200..231
+    { "x": 200, "y": 145, "w": 32, "h": 16, "fill": "clear", "text": "AWAKEN", "size": 8, "bold": true, "color": "#000000" },
+    { "x": 0, "y": 169, "w": 56, "h": 16, "fill": "col:2", "text": "TYPE B", "size": 10, "bold": true, "color": "#000000" }
+  ] },
+  { "archive": "Briefing", "item": "KEY_OBJ#0", "labels": [ { "x": 0, "y": 169, "w": 56, "h": 16, "fill": "col:2", "text": "TYPE A", "size": 10, "bold": true, "color": "#000000" } ] },
+  { "archive": "Briefing", "item": "KEY_OBJ#2", "labels": [ { "x": 0, "y": 169, "w": 56, "h": 16, "fill": "col:2", "text": "TYPE C", "size": 10, "bold": true, "color": "#000000" } ] },
+  { "archive": "Briefing", "item": "KEY_OBJ#3", "labels": [ { "x": 0, "y": 169, "w": 56, "h": 16, "fill": "col:2", "text": "TYPE D", "size": 10, "bold": true, "color": "#000000" } ] },
+
+  // button config: column of the 4 type buttons (own tiles each; selected = orange palette of the same tiles)
+  { "archive": "Briefing", "item": "KEY_CONFIG_A#120", "labels": [
+    { "x": 15, "y": 0, "w": 52, "h": 16, "fill": "col:15", "text": "TYPE A", "size": 10, "bold": true, "color": "#000000" },
+    { "x": 15, "y": 24, "w": 52, "h": 16, "fill": "col:15", "text": "TYPE B", "size": 10, "bold": true, "color": "#000000" },
+    { "x": 15, "y": 48, "w": 52, "h": 16, "fill": "col:15", "text": "TYPE C", "size": 10, "bold": true, "color": "#000000" },
+    { "x": 15, "y": 72, "w": 52, "h": 16, "fill": "col:15", "text": "TYPE D", "size": 10, "bold": true, "color": "#000000" }
+  ] },
+
+  // R button hint (yellow italic, black outline): keep "R" and the arrow icon
+  { "archive": "Briefing", "item": "Briefing_2_3OBJ#0", "also": ["Briefing__Brifing_B00#8", "Common__Brifing_A00#8", "Common__Brifing_B00#8"], "labels": [
+    { "x": 19, "y": 0, "w": 47, "h": 16, "fill": "clear", "text": "BUTTON", "size": 8, "bold": true, "italic": true, "color": "#F8D800", "outline": "#000000" }
+  ] },
+  // "A button: confirm" next to BRIEFING
+  { "archive": "Briefing", "item": "SELECT_MOBJ00#88", "labels": [
+    { "x": 0, "y": 0, "w": 96, "h": 16, "fill": "clear", "text": "A: CONFIRM", "size": 10, "bold": true, "italic": true, "color": "#F8D800", "outline": "#000000" }
+  ] },
+  // difficulty: 難易度 under the small "Difficulty"
+  { "archive": "Briefing", "item": "Mission_Obj01#163", "labels": [
+    { "x": 0, "y": 10, "w": 64, "h": 23, "fill": "clear", "text": "LEVEL", "dy": 2, "size": 12, "bold": true, "color": "#FFFFFF", "outline": "#000000" }
+  ] },
+
+  // pilot select (one set per Gundam): "can't launch" banner, red (selected) buttons, black buttons and name caption
+  { "archive": "Briefing", "item": "Pilot_Select01#113", "also": ["Briefing__Pilot_Select02#113", "Briefing__Pilot_Select03#113", "Briefing__Pilot_Select04#113"], "labels": [
+    { "x": 64, "y": 0, "w": 144, "h": 24, "fill": "col:64", "text": "CAN'T LAUNCH", "size": 15, "bold": true, "color": "#FFFFFF", "outline": "#000000" }
+  ] },
+  { "archive": "Briefing", "item": "Pilot_Select01#128", "also": ["Briefing__Pilot_Select02#128", "Briefing__Pilot_Select03#128", "Briefing__Pilot_Select04#128"], "labels": [
+    { "x": 8, "y": 0, "w": 66, "h": 16, "fill": "col:8", "text": "LAUNCH", "size": 10, "bold": true, "color": "#FFFFFF", "outline": "#202020" }
+  ] },
+  { "archive": "Briefing", "item": "Pilot_Select01#130", "also": ["Briefing__Pilot_Select02#130", "Briefing__Pilot_Select03#130", "Briefing__Pilot_Select04#130"], "labels": [
+    { "x": 8, "y": 0, "w": 68, "h": 16, "fill": "col:8", "text": "SUPPORT", "size": 9, "bold": true, "color": "#FFFFFF", "outline": "#202020" }
+  ] },
+  // black buttons: 出撃 is a word part over the button frame; 戦術支援 is in the frame tiles themselves, which the right
+  // button reuses fully covered by the 出撃 word part
+  // caption scroll-in frame: two parts of its own hold a fragment of the Japanese name
+  { "archive": "Briefing", "item": "Pilot_Select01#120", "also": ["Briefing__Pilot_Select04#120"], "labels": [
+    { "x": 112, "y": 0, "w": 16, "h": 24, "fill": "color:#000000", "text": "" }
+  ] },
+  { "archive": "Briefing", "item": "Pilot_Select01#121", "allowShared": true, "labels": [
+    { "x": 0, "y": 0, "w": 256, "h": 24, "fill": "color:#000000", "text": "SETSUNA F. SEIEI\nGUNDAM EXIA", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "smooth": true },
+    { "x": 370, "y": 172, "w": 76, "h": 16, "fill": "col:369", "text": "LAUNCH", "size": 10, "bold": true, "color": "#FFFFFF" },
+    { "x": 18, "y": 172, "w": 76, "h": 16, "fill": "col:18", "text": "SUPPORT", "size": 9, "bold": true, "color": "#FFFFFF" }
+  ] },
+  { "archive": "Briefing", "item": "Pilot_Select02#121", "allowShared": true, "labels": [
+    { "x": 0, "y": 0, "w": 256, "h": 24, "fill": "color:#000000", "text": "LOCKON STRATOS\nGUNDAM DYNAMES", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "smooth": true },
+    { "x": 370, "y": 172, "w": 76, "h": 16, "fill": "col:369", "text": "LAUNCH", "size": 10, "bold": true, "color": "#FFFFFF" },
+    { "x": 18, "y": 172, "w": 76, "h": 16, "fill": "col:18", "text": "SUPPORT", "size": 9, "bold": true, "color": "#FFFFFF" }
+  ] },
+  { "archive": "Briefing", "item": "Pilot_Select03#121", "allowShared": true, "labels": [
+    { "x": 0, "y": 0, "w": 256, "h": 24, "fill": "color:#000000", "text": "ALLELUJAH HAPTISM\nGUNDAM KYRIOS", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "smooth": true },
+    { "x": 370, "y": 172, "w": 76, "h": 16, "fill": "col:369", "text": "LAUNCH", "size": 10, "bold": true, "color": "#FFFFFF" },
+    { "x": 18, "y": 172, "w": 76, "h": 16, "fill": "col:18", "text": "SUPPORT", "size": 9, "bold": true, "color": "#FFFFFF" }
+  ] },
+  { "archive": "Briefing", "item": "Pilot_Select04#121", "allowShared": true, "labels": [
+    { "x": 0, "y": 0, "w": 256, "h": 24, "fill": "color:#000000", "text": "TIERIA ERDE\nGUNDAM VIRTUE", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "smooth": true },
+    { "x": 370, "y": 172, "w": 76, "h": 16, "fill": "col:369", "text": "LAUNCH", "size": 10, "bold": true, "color": "#FFFFFF" },
+    { "x": 18, "y": 172, "w": 76, "h": 16, "fill": "col:18", "text": "SUPPORT", "size": 9, "bold": true, "color": "#FFFFFF" }
+  ] },
+
+  // results screen after a mission: the complete screen cell (the other cells are its build-up animation, same tiles)
+  { "archive": "Result", "item": "Result_B_OBJ#36", "labels": [
+    { "x": 70, "y": 1, "w": 130, "h": 16, "fill": "col:80", "text": "BATTLE REPORT", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#303030" },
+    { "x": 76, "y": 33, "w": 51, "h": 14, "fill": "col:126", "text": "UNION", "size": 11, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#004040" },
+    { "x": 143, "y": 33, "w": 46, "h": 14, "fill": "col:188", "text": "HRL", "size": 11, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#400000" },
+    { "x": 6, "y": 50, "w": 62, "h": 14, "fill": "col:68", "text": "STRENGTH", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#202020" },
+    { "x": 2, "y": 74, "w": 66, "h": 14, "fill": "col:68", "text": "MATCHUP", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#202020" },
+    { "x": 6, "y": 98, "w": 62, "h": 14, "fill": "col:68", "text": "DIFFICULTY", "size": 9, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#202020" },
+    { "x": 6, "y": 122, "w": 62, "h": 14, "fill": "col:68", "text": "MORALE", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#202020" },
+    { "x": 6, "y": 153, "w": 62, "h": 14, "fill": "col:68", "text": "TOTAL pts", "size": 10, "font": "Arial", "bold": true, "italic": true, "color": "#FFFFFF", "outline": "#202020" }
+  ] },
+  { "archive": "Result", "item": "Result_Plate00#9", "labels": [
+    { "x": 8, "y": 1, "w": 77, "h": 13, "fill": "col:85", "text": "A: NEXT", "size": 10, "bold": true, "italic": true, "color": "#F8D000", "outline": "#202020" }
+  ] },
+
+  // tactical support cards: name banner (light-to-dark bar, blue text)
+  { "archive": "TacticalSupport", "item": "Card_A00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "SETSUNA & EXIA", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_B00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "LOCKON & DYNAMES", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_C00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "ALLELUJAH & KYRIOS", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_D00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "TIERIA & VIRTUE", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_E00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "SAJI & LOUISE", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_F00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "SUMERAGI", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_G00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "KAREL", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_H00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "CHRISTINA & FELDT", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_I00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "HARO", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_J00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "WANG LIU MEI", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_K00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "MARINA", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+  { "archive": "TacticalSupport", "item": "Card_L00", "labels": [ { "x": 1, "y": 1, "w": 166, "h": 14, "fill": "lerp:0,168", "text": "AEOLIA", "size": 12, "font": "Arial", "bold": true, "italic": true, "color": "#30A8F0", "outline": "#002048", "align": "left" } ] },
+
+  // tactical support sprites
+  { "archive": "TacticalSupport", "item": "Card_Obj_00#0", "labels": [
+    { "x": 45, "y": 1, "w": 80, "h": 14, "fill": "lerp:44,126", "text": "AVAILABLE", "size": 11, "bold": true, "color": "#F8D000", "outline": "#302000" }
+  ] },
+  // "available in [n] days": the day digits are separate sprites in the gap
+  { "archive": "TacticalSupport", "item": "Card_Obj_00#2", "labels": [
+    { "x": 2, "y": 1, "w": 112, "h": 14, "fill": "lerp:1,130", "text": "READY IN", "size": 11, "bold": true, "color": "#F02020", "outline": "#500000", "align": "left" },
+    { "x": 144, "y": 1, "w": 23, "h": 14, "fill": "lerp:140,167", "text": "DAYS", "size": 8, "bold": true, "color": "#F02020", "outline": "#500000" }
+  ] },
+  { "archive": "TacticalSupport", "item": "GN_Card_Obj_00#114", "labels": [
+    { "x": 4, "y": 1, "w": 64, "h": 14, "fill": "col:4", "text": "UNAVAILABLE", "size": 8, "bold": true, "color": "#FFFFFF", "outline": "#400000" }
+  ] },
+  { "archive": "TacticalSupport", "item": "GN_Card_Obj_00#149", "labels": [
+    { "x": 0, "y": 0, "w": 88, "h": 16, "fill": "clear", "text": "B: BACK", "size": 10, "color": "#FFFFFF", "align": "left", "textX": 8 }
+  ] },
+  { "archive": "TacticalSupport", "item": "GN_Card_Obj_00#150", "labels": [
+    { "x": 0, "y": 0, "w": 128, "h": 16, "fill": "clear", "text": "A: SELECT/REMOVE", "size": 10, "color": "#FFFFFF", "align": "left", "textX": 4 }
+  ] },
+  { "archive": "TacticalSupport", "item": "GN_Card_Obj_00#151", "labels": [
+    { "x": 0, "y": 0, "w": 192, "h": 16, "fill": "clear", "text": "Tactical supports usable per mission", "size": 10, "color": "#FFFFFF", "align": "left", "textX": 2 }
+  ] },
+
+  { "archive": "TacticalSupport", "item": "GN_Card_Obj_00#108", "labels": [
+    { "x": 5, "y": 1, "w": 62, "h": 14, "fill": "col:5", "text": "SET", "size": 11, "bold": true, "color": "#FFFFFF", "outline": "#303030" }
+  ] },
+
+  // title screen (trial build): start button
+  { "archive": "ZZZ_TITLE", "item": "Trial_TITLE_Button#0", "labels": [
+    { "x": 12, "y": 2, "w": 106, "h": 18, "fill": "col:12", "text": "PRESS A TO START", "size": 10, "bold": true, "color": "#FFFFFF", "outline": "#002050" }
+  ] },
+
+  // main menu of the trial build: 4 buttons and the notice box
+  { "archive": "MAIN_MENU", "item": "MAIN_MENU_00#0", "labels": [
+    { "x": 3, "y": 2, "w": 100, "h": 18, "fill": "lerp:2,104", "text": "STORY MODE", "dy": -1, "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 5 },
+    { "x": 315, "y": 50, "w": 96, "h": 17, "fill": "lerp:314,412", "text": "WIRELESS", "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 317 },
+    { "x": 3, "y": 98, "w": 100, "h": 18, "fill": "lerp:2,104", "text": "GUNPLA NAVI", "dy": -1, "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 5 },
+    { "x": 315, "y": 146, "w": 96, "h": 18, "fill": "lerp:314,412", "text": "OPTIONS", "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 317 }
+  ] },
+  // selected buttons (cyan, own tiles): one column of the 4 buttons at x 3; only the selected one is painted
+  { "archive": "MAIN_MENU", "item": "MAIN_MENU_00#19", "labels": [ { "x": 6, "y": 3, "w": 100, "h": 22, "fill": "lerp:5,107", "text": "STORY MODE", "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 8, "dy": -1 } ] },
+  { "archive": "MAIN_MENU", "item": "MAIN_MENU_00#21", "labels": [ { "x": 6, "y": 48, "w": 100, "h": 22, "fill": "lerp:5,107", "text": "WIRELESS", "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 8, "dy": -1 } ] },
+  { "archive": "MAIN_MENU", "item": "MAIN_MENU_00#23", "labels": [ { "x": 6, "y": 96, "w": 100, "h": 22, "fill": "lerp:5,107", "text": "GUNPLA NAVI", "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 8, "dy": -1 } ] },
+  { "archive": "MAIN_MENU", "item": "MAIN_MENU_00#25", "labels": [ { "x": 6, "y": 144, "w": 100, "h": 22, "fill": "lerp:5,107", "text": "OPTIONS", "size": 12, "font": "Arial", "bold": true, "color": "#FFFFFF", "outline": "#000000", "align": "left", "textX": 8, "dy": -1 } ] },
+  { "archive": "MAIN_MENU", "item": "MAIN_MENU_BG00", "labels": [
+    { "x": 50, "y": 130, "w": 196, "h": 58, "fill": "col:22", "text": "This menu is for the trial version.\nChoose one of the 4 Gundams\nand start a battle.", "size": 11, "color": "#FFFFFF", "align": "left", "textX": 56 }
+  ] }
+]

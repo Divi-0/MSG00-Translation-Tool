@@ -3,11 +3,24 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 			 xmlns:vm="using:MSG00.Translation.UI.ViewModels"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+			 xmlns:controls="using:MSG00.Translation.UI.Controls"
+			 xmlns:graphics="using:MSG00.Translation.Application.Features.Graphics"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="700"
 			 x:DataType="vm:GraphicsViewModel"
              x:Class="MSG00.Translation.UI.Views.GraphicsView">
-	<Grid RowDefinitions="*, auto" ColumnDefinitions="240, *">
-		<TextBlock Grid.Row="0" Grid.ColumnSpan="2" Margin="12" TextWrapping="Wrap" IsVisible="{Binding HasNoItems, Mode=OneTime}"
+	<!-- undo / redo of mouse edits on the labels; the gestures follow the keyboard layout (QWERTZ: the keys marked Z and Y) -->
+	<UserControl.KeyBindings>
+		<KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}"/>
+		<KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}"/>
+		<KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}"/>
+		<KeyBinding Gesture="Escape" Command="{Binding CancelPickCommand}"/>
+	</UserControl.KeyBindings>
+	<UserControl.Resources>
+		<controls:FillColorBrushConverter x:Key="FillColorBrush"/>
+		<controls:FillDescriptionConverter x:Key="FillDescription"/>
+	</UserControl.Resources>
+	<Grid RowDefinitions="*, auto" ColumnDefinitions="240, *, 330">
+		<TextBlock Grid.Row="0" Grid.ColumnSpan="3" Margin="12" TextWrapping="Wrap" IsVisible="{Binding HasNoItems, Mode=OneTime}"
 				   Text="This archive has no backgrounds (NSCR) or sprites (NCER) that can be edited."/>
 		<ListBox Grid.Row="0" Grid.Column="0" Margin="12" ItemsSource="{Binding Items, Mode=OneWay}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}">
 			<ListBox.ItemTemplate>
@@ -16,18 +29,145 @@
 				</DataTemplate>
 			</ListBox.ItemTemplate>
 		</ListBox>
-		<StackPanel Grid.Row="0" Grid.Column="1" Margin="12" Spacing="8">
-			<Border Background="#202020" HorizontalAlignment="Left">
-				<Image Source="{Binding Preview, Mode=OneWay}" MaxWidth="768" MaxHeight="512" Stretch="Uniform" StretchDirection="Both" RenderOptions.BitmapInterpolationMode="None"/>
-			</Border>
-			<TextBlock Text="{Binding Info, Mode=OneWay}" Foreground="Gray" TextWrapping="Wrap"/>
-			<TextBlock Foreground="Gray" TextWrapping="Wrap"
-					   Text="Edit the exported PNG in an image editor and keep its size. Imported colors are matched to the original palette; transparent pixels stay transparent. Sprites drawn on top in the game (icons, bars) are not part of a background."/>
-		</StackPanel>
-		<StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+
+		<!-- preview -->
+		<Grid Grid.Row="0" Grid.Column="1" Margin="12" RowDefinitions="auto, *, auto">
+			<StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="0,0,0,8">
+				<StackPanel Orientation="Horizontal" Spacing="4">
+					<TextBlock Text="Zoom" VerticalAlignment="Center"/>
+					<ComboBox ItemsSource="{Binding Zooms, Mode=OneTime}" SelectedItem="{Binding Zoom, Mode=TwoWay}" Width="80"/>
+				</StackPanel>
+				<CheckBox IsChecked="{Binding ShowLabels, Mode=TwoWay}" Content="Show labels"
+						  ToolTip.Tip="Off: the picture as it is in the archive now (before &quot;Apply to ROM&quot;: without the labels, after it: the imported result)"/>
+				<TextBlock Text="{Binding PointerInfo, Mode=OneWay}" VerticalAlignment="Center" Foreground="Gray" MinWidth="90"/>
+			</StackPanel>
+			<ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+				<controls:LabelCanvas HorizontalAlignment="Left" VerticalAlignment="Top"
+									  Source="{Binding Preview, Mode=OneWay}"
+									  Zoom="{Binding Zoom, Mode=OneWay}"
+									  Labels="{Binding Labels, Mode=OneWay}"
+									  SelectedLabel="{Binding SelectedLabel, Mode=TwoWay}"
+									  ShowAreas="{Binding ShowLabels, Mode=OneWay}"
+									  VisibleHeight="{Binding VisibleHeight, Mode=OneWay}"
+									  DrawCommand="{Binding DrawLabelCommand}"
+									  DraggedCommand="{Binding DraggedCommand}"
+									  PickCommand="{Binding PickCommand}"
+									  IsPicking="{Binding IsPicking, Mode=OneWay}"
+									  PointerInfo="{Binding PointerInfo, Mode=TwoWay}"/>
+			</ScrollViewer>
+			<StackPanel Grid.Row="2" Spacing="4" Margin="0,8,0,0">
+				<TextBlock Text="{Binding Info, Mode=OneWay}" Foreground="Gray" TextWrapping="Wrap"/>
+				<TextBlock Foreground="Gray" TextWrapping="Wrap"
+						   Text="Edit the exported PNG in an image editor and keep its size, or put text labels on it here. Imported colors are matched to the original palette (8-bit backgrounds and sprites can get a new palette made from the image); transparent pixels stay transparent. Sprites drawn on top in the game (icons, bars) are not part of a background."/>
+			</StackPanel>
+		</Grid>
+
+		<!-- text labels -->
+		<Grid Grid.Row="0" Grid.Column="2" Margin="0,12,12,12" RowDefinitions="auto, auto, 140, auto, *">
+			<TextBlock Grid.Row="0" Text="Text labels" FontWeight="SemiBold" Margin="0,0,0,4"/>
+			<TextBlock Grid.Row="1" Foreground="Gray" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6"
+					   Text="Drag on the picture to add a label, drag a label to move it, drag its yellow corner to resize it (Ctrl+Z / Ctrl+Y undo and redo these)."/>
+			<DockPanel Grid.Row="2">
+				<WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+					<Button Command="{Binding AddLabelCommand}" Margin="0,0,4,4">Add</Button>
+					<Button Command="{Binding DuplicateLabelCommand}" Margin="0,0,4,4" ToolTip.Tip="Copy of the selected label below it">Duplicate</Button>
+					<Button Command="{Binding RemoveLabelCommand}" Margin="0,0,4,4">Remove</Button>
+					<Button Command="{Binding LoadPresetCommand}" IsEnabled="{Binding HasPreset, Mode=OneWay}" Margin="0,0,4,4"
+							ToolTip.Tip="Label boxes shipped with the tool for this picture (areas, fills, fonts, colors) with placeholder texts">Auto</Button>
+				</WrapPanel>
+				<ListBox ItemsSource="{Binding Labels, Mode=OneWay}" SelectedItem="{Binding SelectedLabel, Mode=TwoWay}">
+					<ListBox.ItemTemplate>
+						<DataTemplate DataType="graphics:TextLabel">
+							<TextBlock Text="{Binding Text}"/>
+						</DataTemplate>
+					</ListBox.ItemTemplate>
+				</ListBox>
+			</DockPanel>
+			<CheckBox Grid.Row="3" IsVisible="{Binding IsSprite, Mode=OneWay}" IsChecked="{Binding AllowShared, Mode=TwoWay}" Content="Allow shared tiles"
+					  ToolTip.Tip="Sprites: also change tiles used more than once in the cell (plates, frames). The change then shows on every copy; only use it when the other copies are hidden."/>
+			<ScrollViewer Grid.Row="4" Margin="0,8,0,0">
+				<StackPanel DataContext="{Binding SelectedLabel}" x:DataType="graphics:TextLabel" Spacing="6"
+							IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}">
+					<TextBlock Text="Text (Enter = new line)"/>
+					<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="48"/>
+					<Grid ColumnDefinitions="auto, *, auto, *" RowDefinitions="auto, auto" >
+						<TextBlock Grid.Row="0" Grid.Column="0" Text="X" VerticalAlignment="Center" Margin="0,0,6,0"/>
+						<NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding X, Mode=TwoWay}" Increment="1" FormatString="0" Margin="0,0,8,4"/>
+						<TextBlock Grid.Row="0" Grid.Column="2" Text="Y" VerticalAlignment="Center" Margin="0,0,6,0"/>
+						<NumericUpDown Grid.Row="0" Grid.Column="3" Value="{Binding Y, Mode=TwoWay}" Increment="1" FormatString="0" Margin="0,0,0,4"/>
+						<TextBlock Grid.Row="1" Grid.Column="0" Text="W" VerticalAlignment="Center" Margin="0,0,6,0"/>
+						<NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding W, Mode=TwoWay}" Minimum="1" Increment="1" FormatString="0" Margin="0,0,8,0"/>
+						<TextBlock Grid.Row="1" Grid.Column="2" Text="H" VerticalAlignment="Center" Margin="0,0,6,0"/>
+						<NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding H, Mode=TwoWay}" Minimum="1" Increment="1" FormatString="0"/>
+					</Grid>
+
+					<TextBlock Text="Remove old text (fill color)" Margin="0,4,0,0"/>
+					<StackPanel Orientation="Horizontal" Spacing="4">
+						<!-- swatch on gray, so "no color" is visible -->
+						<Border Width="28" Height="28" Background="#606060" BorderBrush="Gray" BorderThickness="1" VerticalAlignment="Center">
+							<Border Background="{Binding Fill, Converter={StaticResource FillColorBrush}}"/>
+						</Border>
+						<ToggleButton IsChecked="{Binding $parent[UserControl].((vm:GraphicsViewModel)DataContext).IsPickingFill, Mode=TwoWay}"
+									  ToolTip.Tip="Color picker: click it, then click a pixel in the picture; the area is filled with that color (Esc cancels, Ctrl+click works too)">Pick</ToggleButton>
+						<TextBox Text="{Binding FillValue, Mode=TwoWay}" Width="90" PlaceholderText="#RRGGBB"
+								 IsVisible="{Binding FillMode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=color}"/>
+						<ToggleButton IsChecked="{Binding $parent[UserControl].((vm:GraphicsViewModel)DataContext).IsPickingText, Mode=TwoWay}"
+									  ToolTip.Tip="Reconstruct the background: click it, then click a pixel of the old text. Only the pixels of the old text are recalculated from the pixels around them; gradients and plates go on through the letters. Again to add another text color (e.g. its outline or shadow).">Reconstruct</ToggleButton>
+						<Button Command="{Binding $parent[UserControl].((vm:GraphicsViewModel)DataContext).NoFillCommand}"
+								ToolTip.Tip="No fill: the old text stays">None</Button>
+					</StackPanel>
+					<StackPanel Orientation="Horizontal" Spacing="8"
+								IsVisible="{Binding FillMode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=reconstruct}">
+						<TextBlock Text="Tolerance" VerticalAlignment="Center"/>
+						<NumericUpDown Value="{Binding ReconstructTolerance, Mode=TwoWay}" Minimum="0" Maximum="255" Increment="8" FormatString="0" Width="120"
+									   ToolTip.Tip="How different from the picked text colors a pixel may be and still count as old text. Higher when parts of the old text remain, lower when the background around it is changed too."/>
+					</StackPanel>
+					<TextBlock Text="{Binding Fill, Converter={StaticResource FillDescription}}" Foreground="Gray" FontSize="12" TextWrapping="Wrap"
+							   IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+					<TextBlock Text="Font" Margin="0,4,0,0"/>
+					<ComboBox ItemsSource="{x:Static graphics:LabelPainter.FontFamilies}" SelectedItem="{Binding Font, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+					<StackPanel Orientation="Horizontal" Spacing="8">
+						<TextBlock Text="Size (px)" VerticalAlignment="Center"/>
+						<NumericUpDown Value="{Binding Size, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="0.5" FormatString="0.##" Width="110"/>
+						<CheckBox IsChecked="{Binding Bold, Mode=TwoWay}" Content="Bold"/>
+						<CheckBox IsChecked="{Binding Italic, Mode=TwoWay}" Content="Italic"/>
+					</StackPanel>
+					<CheckBox IsChecked="{Binding Smooth, Mode=TwoWay}" Content="Smooth (anti-aliased)"
+							  ToolTip.Tip="Off: crisp pixels like the game's own text"/>
+
+					<Grid ColumnDefinitions="auto, *" RowDefinitions="auto, auto, auto">
+						<TextBlock Grid.Row="0" Grid.Column="0" Text="Color" VerticalAlignment="Center" Margin="0,0,8,4"/>
+						<TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Color, Mode=TwoWay}" PlaceholderText="#RRGGBB or auto" Margin="0,0,0,4"
+								 ToolTip.Tip="auto: the brightest frequent color of the old text"/>
+						<TextBlock Grid.Row="1" Grid.Column="0" Text="Outline" VerticalAlignment="Center" Margin="0,0,8,4"/>
+						<TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Outline, Mode=TwoWay}" PlaceholderText="#RRGGBB (empty = none)" Margin="0,0,0,4"/>
+						<TextBlock Grid.Row="2" Grid.Column="0" Text="Shadow" VerticalAlignment="Center" Margin="0,0,8,0"/>
+						<TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Shadow, Mode=TwoWay}" PlaceholderText="#RRGGBB (empty = none)"/>
+					</Grid>
+
+					<Grid ColumnDefinitions="auto, *, auto, *" RowDefinitions="auto, auto">
+						<TextBlock Grid.Row="0" Grid.Column="0" Text="Align" VerticalAlignment="Center" Margin="0,0,6,4"/>
+						<ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{x:Static graphics:TextLabel.Alignments}" SelectedItem="{Binding Align, Mode=TwoWay}"
+								  HorizontalAlignment="Stretch" Margin="0,0,8,4"/>
+						<TextBlock Grid.Row="0" Grid.Column="2" Text="Text X" VerticalAlignment="Center" Margin="0,0,6,4"/>
+						<NumericUpDown Grid.Row="0" Grid.Column="3" Value="{Binding TextX, Mode=TwoWay}" Increment="1" FormatString="0" Margin="0,0,0,4"
+									   ToolTip.Tip="x where the text starts, instead of the alignment (empty = use the alignment)"/>
+						<TextBlock Grid.Row="1" Grid.Column="0" Text="Down" VerticalAlignment="Center" Margin="0,0,6,0"/>
+						<NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding DY, Mode=TwoWay}" Increment="1" FormatString="0" Margin="0,0,8,0"
+									   ToolTip.Tip="moves the text down (negative: up) from the vertical center"/>
+						<TextBlock Grid.Row="1" Grid.Column="2" Text="Spacing" VerticalAlignment="Center" Margin="0,0,6,0"/>
+						<NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding Spacing, Mode=TwoWay}" Increment="0.5" FormatString="0.##"
+									   ToolTip.Tip="extra pixels between letters (may be negative)"/>
+					</Grid>
+				</StackPanel>
+			</ScrollViewer>
+		</Grid>
+
+		<StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,0,0,8">
 			<Button Command="{Binding ExportCommand}">Export PNG</Button>
 			<Button Command="{Binding ImportCommand}">Import PNG</Button>
-			<Button Command="{Binding SaveCommand}">Apply to ROM</Button>
+			<Button Command="{Binding SaveCommand}" ToolTip.Tip="Paint the changed labels into the pictures and write the archive into the opened ROM">Apply to ROM</Button>
 		</StackPanel>
 	</Grid>
 </UserControl>

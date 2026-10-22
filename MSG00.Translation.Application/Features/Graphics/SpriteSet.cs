@@ -13,7 +13,14 @@ public sealed class SpriteSet
     /// <summary>bits per pixel of the NCGR; each OAM has its own flag, see <see cref="Oam.Is8Bit"/></summary>
     public required int BitsPerPixel { get; init; }
 
-    public required IReadOnlyList<Rgb> Colors { get; init; }
+    /// <summary>colors of the NCLR; an import may replace them (same count, see <see cref="SpritePalette"/>)</summary>
+    public required IReadOnlyList<Rgb> Colors { get; set; }
+
+    /// <summary>name of the NCLR inside the archive, e.g. "dst/Mission_Obj01.NCLR" (sets without one of their own use the first of the archive)</summary>
+    public required string PaletteName { get; init; }
+
+    /// <summary>the NCLR is also used by another sprite set or a background of the archive</summary>
+    public bool PaletteIsShared { get; init; }
 
     /// <summary>tile data of the NCGR, changed in place</summary>
     public required byte[] Tiles { get; set; }
