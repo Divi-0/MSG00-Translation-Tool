@@ -11,6 +11,7 @@ public class BackgroundPaletteTests
     public void Create_ImageColorsBecomePaletteColors_AndColorZeroStays()
     {
         var background = new Reader().ReadBackgrounds(NarcFileBuilder.Build(8)).Single();
+        background.Tiles[0] = 15;
         var image = Image();
 
         var colors = BackgroundPalette.Create(background, image);
@@ -32,7 +33,9 @@ public class BackgroundPaletteTests
     [Fact]
     public void Create_MoreImageColorsThanSlots_UsesEverySlot()
     {
+        // the map shows color 15 (first pixel of tile 0), so colors 1–15 belong to the background
         var background = new Reader().ReadBackgrounds(NarcFileBuilder.Build(8)).Single();
+        background.Tiles[0] = 15;
         var image = new RgbaImage(16, 8, new byte[16 * 8 * 4]);
         for (var i = 0; i < 128; i++)
         {
@@ -42,6 +45,23 @@ public class BackgroundPaletteTests
         var colors = BackgroundPalette.Create(background, image);
 
         colors.Skip(1).Distinct().Count().ShouldBe(colors.Count - 1);
+    }
+
+    [Fact]
+    public void Create_ColorsAfterTheLastShownColorStay()
+    {
+        // the map shows colors 1–3; the game keeps e.g. the font colors after them
+        var background = new Reader().ReadBackgrounds(NarcFileBuilder.Build(8)).Single();
+        var image = new RgbaImage(16, 8, new byte[16 * 8 * 4]);
+        for (var i = 0; i < 128; i++)
+        {
+            (image.Pixels[i * 4], image.Pixels[i * 4 + 1], image.Pixels[i * 4 + 2], image.Pixels[i * 4 + 3]) = ((byte)(i * 2), (byte)(255 - i * 2), (byte)(i % 16 * 16), 255);
+        }
+
+        var colors = BackgroundPalette.Create(background, image);
+
+        colors.Skip(4).ShouldBe(background.Colors.Skip(4));
+        colors.Skip(1).Take(3).ShouldNotBe(background.Colors.Skip(1).Take(3));
     }
 
     [Fact]

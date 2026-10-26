@@ -3,7 +3,8 @@ namespace MSG00.Translation.Application.Features.Graphics;
 /// <summary>
 /// A new palette for an 8-bit background, made from the colors of the image to import (<see cref="PaletteQuantizer"/>
 /// on the visible pixels, top 192 rows). Color 0 (transparent, the backdrop) stays; the palette keeps its number of colors.
-/// Other layers of the same screen may use colors of the BG palette, so a new palette has to be checked in the game.
+/// Only the colors up to the last one the map shows are replaced (<see cref="BackgroundImage.OwnColors"/>): the game keeps
+/// the font colors of the screen after them. Other layers may still use colors of the BG palette, so check it in the game.
 /// </summary>
 public static class BackgroundPalette
 {
@@ -28,8 +29,9 @@ public static class BackgroundPalette
             }
         }
 
+        // colors after the last one the map shows belong to other layers (font), they stay
         var result = background.Colors.ToList();
-        var colors = PaletteQuantizer.Create(counts, result.Count - 1);
+        var colors = PaletteQuantizer.Create(counts, BackgroundImage.OwnColors(background)[0] - 1);
         for (var i = 0; i < colors.Count; i++)
         {
             result[1 + i] = colors[i];

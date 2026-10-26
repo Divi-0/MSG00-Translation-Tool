@@ -33,9 +33,10 @@ They live in the 2D/*.narc archives (300 archives in the ROM). The ROM browser s
   - NCGR, NSCR and NCLR keep their sizes and are patched in place inside the NARC.
   - **New palette (8-bit backgrounds only):** on import the editor asks whether to make a new palette from the image (`BackgroundPalette.Create`).
     - **No:** the current palette is kept.
-    - **Yes:** colors 1–255 are replaced. They come from a median cut on the visible pixels (top 192 rows) in DS colors (5 bits per channel), refined with k-means. Color 0 (transparent/backdrop) stays.
+    - **Yes:** colors 1 up to the last color the map shows are replaced. They come from a median cut on the visible pixels (top 192 rows) in DS colors (5 bits per channel), refined with k-means. Color 0 (transparent/backdrop) stays.
+    - **Colors after the last one the map shows stay** (`BackgroundImage.OwnColors`), and imports never draw with them. The game keeps the font colors of the screen there: 253–255 (white, red, orange) on the TacticalSupport cards `Card_A00`–`L00`, 240–255 on `Briefing2_2B_BG` / `SELECT_BG`, 252–255 on `Briefing_2_3BG` / `Mission_BG`. Before this rule, a new palette for `Card_A00` turned the white text of the TACTICAL SUPPORT screen blue. Sprites follow the same rule (`SpriteImage.OwnColors`).
     - The writer only writes colors that changed.
-    - Risk: the DS has one BG palette per screen. Other layers of the same screen (text, windows) may use colors of it and would change color too, so check the result in the game.
+    - Risk: the DS has one BG palette per screen. Other layers of the same screen (text, windows) may still use colors of it and would change color too, so check the result in the game.
     - 4-bit backgrounds (16 sub-palettes chosen per tile) always keep their palette.
   - **Rows below the screen:** the map is usually 256 × 256, but the DS shows only the top 192 rows. Visible cells get their tiles first. When the NCGR is full, a cell below the screen that needs a new tile shows the most similar existing tile instead.
   - An image that needs more different tiles on the screen than the NCGR holds is refused with a message.

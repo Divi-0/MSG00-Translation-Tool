@@ -49,8 +49,10 @@ public static class SpriteImage
     /// <summary>new tile data with the image written into the tiles of the cell; the sprite set itself is not changed</summary>
     /// <param name="before">the cell as it looked before (default: rendered now); pixels equal to it are not written.
     /// Given by <see cref="SpritePalette"/>, whose new colors change how the unchanged pixels render.</param>
+    /// <param name="shown">colors shown by the set (default: <see cref="ShownColors"/> now); given by <see cref="SpritePalette"/>,
+    /// whose remapped tiles may no longer show the last colors of the set</param>
     /// <exception cref="InvalidOperationException">the image does not have the size of the cell</exception>
-    public static byte[] Import(SpriteSet sprites, SpriteCell cell, RgbaImage image, RgbaImage? before = null)
+    public static byte[] Import(SpriteSet sprites, SpriteCell cell, RgbaImage image, RgbaImage? before = null, bool[]? shown = null)
     {
         if (image.Width != cell.Width || image.Height != cell.Height)
         {
@@ -61,6 +63,7 @@ public static class SpriteImage
         // to clear a pixel made transparent, and never when their tiles are used several times in the cell (plates,
         // frames). Unchanged pixels keep their tiles exactly.
         before ??= Render(sprites, cell);
+        shown ??= ShownColors(sprites);
         var sharedInCell = SharedInCell(cell);
         var front = FrontOams(cell, sharedInCell);
         var tiles = sprites.Tiles.ToArray();
@@ -84,7 +87,7 @@ public static class SpriteImage
                         continue;
                     }
 
-                    var index = transparent ? (byte)0 : Nearest(sprites, oam, image.Pixels[p], image.Pixels[p + 1], image.Pixels[p + 2], nearest);
+                    var index = transparent ? (byte)0 : Nearest(sprites, oam, shown, image.Pixels[p], image.Pixels[p + 1], image.Pixels[p + 2], nearest);
                     tiles[offset] = oam.Is8Bit ? index
                         : nibble ? (byte)(tiles[offset] & 0x0F | index << 4) : (byte)(tiles[offset] & 0xF0 | index);
                 }
@@ -187,7 +190,58 @@ public static class SpriteImage
         ? sprites.Colors.Count > 256 ? oam.Palette * 256 : 0
         : oam.Palette * 16;
 
-    private static byte Nearest(SpriteSet sprites, Oam oam, int r, int g, int b, Dictionary<(int, int), byte> cache)
+    /// <summary>per color of the NCLR: a tile of a cell of the set shows it (index 0, transparent, is never shown)</summary>
+    public static bool[] ShownColors(SpriteSet sprites)
+    {
+        var shown = new bool[sprites.Colors.Count];
+        foreach (var oam in sprites.Cells.SelectMany(x => x.Oams).DistinctBy(x => (x.TileOffset, x.Width, x.Height, x.Is8Bit, PaletteStart(sprites, x))))
+        {
+            var start = PaletteStart(sprites, oam);
+            var end = Math.Min(sprites.Tiles.Length, oam.TileOffset + oam.Width * oam.Height / (oam.Is8Bit ? 1 : 2));
+            for (var offset = oam.TileOffset; offset < end; offset++)
+            {
+                if (oam.Is8Bit)
+                {
+                    Show(start + sprites.Tiles[offset], sprites.Tiles[offset]);
+                    continue;
+                }
+
+                Show(start + (sprites.Tiles[offset] & 0x0F), sprites.Tiles[offset] & 0x0F);
+                Show(start + (sprites.Tiles[offset] >> 4), sprites.Tiles[offset] >> 4);
+            }
+        }
+
+        return shown;
+
+        void Show(int color, int index)
+        {
+            if (index != 0 && color < shown.Length)
+            {
+                shown[color] = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// how many colors of the palette starting at <paramref name="start"/> belong to the set: up to the last one its cells
+    /// show. Colors after them may be used by other sprites of the screen, imports and new palettes leave them alone.
+    /// A palette the set does not show at all may be used completely.
+    /// </summary>
+    public static int OwnColors(bool[] shown, int start, int size)
+    {
+        var count = Math.Min(size, shown.Length - start);
+        for (var i = count - 1; i > 0; i--)
+        {
+            if (shown[start + i])
+            {
+                return i + 1;
+            }
+        }
+
+        return count;
+    }
+
+    private static byte Nearest(SpriteSet sprites, Oam oam, bool[] shown, int r, int g, int b, Dictionary<(int, int), byte> cache)
     {
         var start = PaletteStart(sprites, oam);
         var key = (r << 16 | g << 8 | b, start);
@@ -197,8 +251,9 @@ public static class SpriteImage
         }
 
         var size = oam.Is8Bit ? 256 : 16;
+        var own = OwnColors(shown, start, size);
         var best = (Index: 1, Error: int.MaxValue);
-        for (var i = 1; i < size && start + i < sprites.Colors.Count; i++)
+        for (var i = 1; i < own && start + i < sprites.Colors.Count; i++)
         {
             var c = sprites.Colors[start + i];
             var error = (c.R - r) * (c.R - r) + (c.G - g) * (c.G - g) + (c.B - b) * (c.B - b);

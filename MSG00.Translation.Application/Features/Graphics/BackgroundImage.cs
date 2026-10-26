@@ -80,6 +80,8 @@ public static class BackgroundImage
         var nearest = new Dictionary<(int Rgb, int Palette), (int Index, int Error)>();
         var distances = new Dictionary<int, int[]>();
 
+        var own = OwnColors(background);
+
         var cells = Enumerable.Range(0, map.Length).Where(c => c / columns * Tile < background.Height).OrderBy(c => c / columns * Tile >= ScreenHeight);
         foreach (var cell in cells)
         {
@@ -88,7 +90,7 @@ public static class BackgroundImage
             var best = (Palette: previous, Indices: Array.Empty<byte>(), Error: long.MaxValue);
             foreach (var palette in Enumerable.Range(0, palettes).OrderBy(x => x != previous))
             {
-                var (indices, error) = Quantize(background, image, cell % columns * Tile, cell / columns * Tile, palette, nearest);
+                var (indices, error) = Quantize(background, image, cell % columns * Tile, cell / columns * Tile, palette, own, nearest);
                 if (error < best.Error)
                 {
                     best = (palette, indices, error);
@@ -209,7 +211,32 @@ public static class BackgroundImage
             : data.ToArray().SelectMany(b => new[] { (byte)(b & 0x0F), (byte)(b >> 4) }).ToArray();
     }
 
-    private static (byte[] Indices, long Error) Quantize(Background background, RgbaImage image, int left, int top, int palette, Dictionary<(int, int), (int Index, int Error)> nearest)
+    /// <summary>
+    /// Per palette (16 colors for 4 bpp, 256 for 8 bpp): how many of its colors belong to the background, i.e. up to the
+    /// last color the map shows (all rows). The game keeps the colors of other layers of the same screen after them,
+    /// e.g. the font colors 253–255 of the TacticalSupport cards or 240–255 of Briefing2_2B_BG; imports and new palettes
+    /// leave them alone. A palette the map does not show at all may be used completely.
+    /// </summary>
+    public static int[] OwnColors(Background background)
+    {
+        var size = background.BitsPerPixel == 4 ? 16 : 256;
+        var palettes = Math.Max(1, (background.Colors.Count + size - 1) / size);
+        var last = new int[palettes];
+        var columns = background.Width / Tile;
+        for (var cell = 0; cell < background.Map.Length && cell / columns * Tile < background.Height; cell++)
+        {
+            var entry = background.Map[cell];
+            var palette = background.BitsPerPixel == 4 ? entry >> 12 : 0;
+            if ((entry & TileIndexMask) < background.TileCount && palette < palettes)
+            {
+                last[palette] = Math.Max(last[palette], TileIndices(background, entry & TileIndexMask).Max());
+            }
+        }
+
+        return last.Select((x, p) => x == 0 ? Math.Min(size, background.Colors.Count - p * size) : x + 1).ToArray();
+    }
+
+    private static (byte[] Indices, long Error) Quantize(Background background, RgbaImage image, int left, int top, int palette, int[] own, Dictionary<(int, int), (int Index, int Error)> nearest)
     {
         var indices = new byte[Tile * Tile];
         long error = 0;
@@ -226,7 +253,7 @@ public static class BackgroundImage
                 var rgb = image.Pixels[p] << 16 | image.Pixels[p + 1] << 8 | image.Pixels[p + 2];
                 if (!nearest.TryGetValue((rgb, palette), out var match))
                 {
-                    match = Nearest(background, palette, image.Pixels[p], image.Pixels[p + 1], image.Pixels[p + 2]);
+                    match = Nearest(background, palette, own[palette], image.Pixels[p], image.Pixels[p + 1], image.Pixels[p + 2]);
                     nearest[(rgb, palette)] = match;
                 }
 
@@ -238,13 +265,13 @@ public static class BackgroundImage
         return (indices, error);
     }
 
-    /// <summary>nearest opaque color (index 1..) of the palette</summary>
-    private static (int Index, int Error) Nearest(Background background, int palette, int r, int g, int b)
+    /// <summary>nearest opaque color (index 1 to <paramref name="own"/> - 1, see <see cref="OwnColors"/>) of the palette</summary>
+    private static (int Index, int Error) Nearest(Background background, int palette, int own, int r, int g, int b)
     {
         var size = background.BitsPerPixel == 4 ? 16 : 256;
         var first = palette * size;
         var best = (Index: 1, Error: int.MaxValue);
-        for (var i = 1; i < size && first + i < background.Colors.Count; i++)
+        for (var i = 1; i < own && first + i < background.Colors.Count; i++)
         {
             var c = background.Colors[first + i];
             var error = ColorDistance(c.R, c.G, c.B, r, g, b);

@@ -736,11 +736,17 @@ namespace MSG00.Translation.UI.ViewModels
 
         /// <summary>what "Yes" does, for the question before the import</summary>
         public string NewPaletteInfo => _background != null
-            ? "Yes: the 255 colors of the background are replaced by the best colors for this image (smooth gradients, new colors). "
-              + "Other layers of the same screen (text, windows) may use colors of this palette and change color too, check the result in the game."
-            : $"Yes: the 255 colors of {_sprites!.Name.Split('/').Last()} are replaced by the best colors for this image together with "
+            ? $"Yes: colors 1–{BackgroundImage.OwnColors(_background)[0] - 1} of the background are replaced by the best colors for this image (smooth gradients, new colors). "
+              + KeptColors(BackgroundImage.OwnColors(_background)[0], _background.Colors.Count)
+              + "Other layers of the same screen (text, windows) may still use colors of this palette, check the result in the game."
+            : $"Yes: the colors of {_sprites!.Name.Split('/').Last()} are replaced by the best colors for this image together with "
               + "all other cells of it (animation frames); the other cells keep their look as well as the new colors allow. "
               + "Other sprites of the same screen may use colors of this palette and change color too, check the result in the game.";
+
+        /// <summary>the colors after the last one the picture shows belong to other layers (e.g. the font colors 253–255)</summary>
+        private static string KeptColors(int own, int count) => own < count
+            ? $"Colors {own}–{count - 1} are not shown by the background (the game keeps them for text and other layers), they stay. "
+            : string.Empty;
 
         /// <param name="newPalette">replace the palette with one made from the image (<see cref="BackgroundPalette"/>, <see cref="SpritePalette"/>)</param>
         /// <returns>the archive with the imported image</returns>

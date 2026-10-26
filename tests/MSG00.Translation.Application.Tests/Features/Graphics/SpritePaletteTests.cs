@@ -52,6 +52,17 @@ public class SpritePaletteTests
     }
 
     [Fact]
+    public void Import_ColorsAfterTheLastShownColorStay()
+    {
+        // the cells show colors 1–3, the colors after them may belong to other sprites of the screen
+        var sprites = new Reader().ReadSprites(NarcFileBuilder.BuildSprites(8)).Single();
+
+        var (colors, _) = SpritePalette.Import(sprites, sprites.Cells[0], Image(sprites.Cells[0]));
+
+        colors.Skip(4).ShouldBe(sprites.Colors.Skip(4));
+    }
+
+    [Fact]
     public void CanCreate_OnlyEightBitSpritesWithAPaletteOfTheirOwn()
     {
         var sprites = Read(8);
@@ -62,7 +73,17 @@ public class SpritePaletteTests
         SpritePalette.CanCreate(fourBit, fourBit.Cells[0]).ShouldBeFalse();
     }
 
-    private static SpriteSet Read(int bitsPerPixel) => new Reader().ReadSprites(NarcFileBuilder.BuildSprites(bitsPerPixel)).Single();
+    /// <summary>tile 3 (cell 2) also shows color 15 in its first pixel, so colors 1–15 belong to the set</summary>
+    private static SpriteSet Read(int bitsPerPixel)
+    {
+        var sprites = new Reader().ReadSprites(NarcFileBuilder.BuildSprites(bitsPerPixel)).Single();
+        if (bitsPerPixel == 8)
+        {
+            sprites.Tiles[192] = 15;
+        }
+
+        return sprites;
+    }
 
     private static RgbaImage Image(SpriteCell cell)
     {

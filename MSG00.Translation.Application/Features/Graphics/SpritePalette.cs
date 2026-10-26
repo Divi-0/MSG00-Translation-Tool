@@ -3,8 +3,8 @@ namespace MSG00.Translation.Application.Features.Graphics;
 /// <summary>
 /// A new palette for 8-bit sprites, made when a cell is imported. All cells of the set use the same colors, so they
 /// come from the imported image together with every other cell as it looks now (<see cref="PaletteQuantizer"/>). Every
-/// tile drawn with these colors then gets the nearest new color, and the image is imported. Color 0 (transparent) stays;
-/// the palette keeps its number of colors. With extended palettes (more than 256 colors) only the 256-color palettes
+/// tile drawn with these colors then gets the nearest new color, and the image is imported. Color 0 (transparent) stays,
+/// and so do the colors after the last one the set shows (<see cref="SpriteImage.OwnColors"/>); the palette keeps its number of colors. With extended palettes (more than 256 colors) only the 256-color palettes
 /// the imported cell uses are made new.
 /// Not for 4-bit sprites (16-color sub-palettes, their tiles are often shown with several of them) or palettes that
 /// other sprite sets or backgrounds of the archive use too. Other sprites of the same screen may use the OBJ palette
@@ -58,10 +58,12 @@ public static class SpritePalette
             }
         }
 
+        // colors after the last one the set shows may belong to other sprites of the screen, they stay
+        var shown = SpriteImage.ShownColors(sprites);
         var colors = sprites.Colors.ToList();
         foreach (var start in starts)
         {
-            var created = PaletteQuantizer.Create(counts[start], Math.Min(Size, colors.Count - start) - 1);
+            var created = PaletteQuantizer.Create(counts[start], SpriteImage.OwnColors(shown, start, Size) - 1);
             for (var i = 0; i < created.Count; i++)
             {
                 colors[start + 1 + i] = created[i];
@@ -74,7 +76,7 @@ public static class SpritePalette
         {
             if (tiles[offset] != 0)
             {
-                tiles[offset] = Nearest(sprites.Colors, colors, start, tiles[offset], nearest);
+                tiles[offset] = Nearest(sprites.Colors, colors, start, SpriteImage.OwnColors(shown, start, Size), tiles[offset], nearest);
             }
         }
 
@@ -88,7 +90,7 @@ public static class SpritePalette
             Tiles = tiles,
             Cells = sprites.Cells,
         };
-        return (colors, SpriteImage.Import(remapped, cell, image, SpriteImage.Render(sprites, cell)));
+        return (colors, SpriteImage.Import(remapped, cell, image, SpriteImage.Render(sprites, cell), shown));
     }
 
     /// <summary>
@@ -159,7 +161,7 @@ public static class SpritePalette
     }
 
     /// <summary>the new color index nearest to the old color of <paramref name="index"/> (index 0, transparent, is never chosen)</summary>
-    private static byte Nearest(IReadOnlyList<Rgb> old, List<Rgb> colors, int start, byte index, Dictionary<(int, byte), byte> cache)
+    private static byte Nearest(IReadOnlyList<Rgb> old, List<Rgb> colors, int start, int own, byte index, Dictionary<(int, byte), byte> cache)
     {
         if (cache.TryGetValue((start, index), out var cached))
         {
@@ -173,7 +175,7 @@ public static class SpritePalette
 
         var c = old[start + index];
         var best = (Index: 1, Distance: int.MaxValue);
-        for (var i = 1; i < Size && start + i < colors.Count; i++)
+        for (var i = 1; i < own && start + i < colors.Count; i++)
         {
             var distance = BackgroundImage.ColorDistance(c.R, c.G, c.B, colors[start + i].R, colors[start + i].G, colors[start + i].B);
             if (distance < best.Distance)

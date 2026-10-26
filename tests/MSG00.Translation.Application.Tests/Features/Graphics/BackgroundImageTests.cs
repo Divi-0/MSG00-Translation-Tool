@@ -52,6 +52,18 @@ public class BackgroundImageTests
     }
 
     [Fact]
+    public void Import_NeverUsesColorsAfterTheLastShownColor()
+    {
+        // the map shows colors 1–3; a white color 10 belongs to another layer (e.g. the font)
+        var background = Read(8);
+        background.Colors = background.Colors.Select((c, i) => i == 10 ? new Rgb(255, 255, 255) : c).ToList();
+
+        var (tiles, _) = BackgroundImage.Import(background, Image(16, 8, (255, 255, 255, 255)));
+
+        tiles.ShouldAllBe(x => x <= 3);
+    }
+
+    [Fact]
     public void Import_FourBitBackground_PicksThePaletteWithTheColors()
     {
         var background = Read(4);
