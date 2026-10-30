@@ -2,12 +2,34 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:MSG00.Translation.UI"
              x:Class="MSG00.Translation.UI.App"
-             RequestedThemeVariant="Light">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Default">
+             <!-- "Default" follows the system theme; the user's choice (System/Light/Dark) is applied by ThemeSettings at startup -->
 
     <Application.DataTemplates>
         <local:ViewLocator/>
     </Application.DataTemplates>
+
+    <!-- colors of hints, warnings and borders in the editors, one set per theme -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="HintBrush" Color="Gray"/>
+                    <SolidColorBrush x:Key="InfoBrush" Color="SteelBlue"/>
+                    <SolidColorBrush x:Key="WarningBrush" Color="DarkOrange"/>
+                    <SolidColorBrush x:Key="ErrorBrush" Color="Red"/>
+                    <SolidColorBrush x:Key="SubtleBorderBrush" Color="#C0C0C0"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="HintBrush" Color="#A0A0A0"/>
+                    <SolidColorBrush x:Key="InfoBrush" Color="#82B4E6"/>
+                    <SolidColorBrush x:Key="WarningBrush" Color="#FFA94D"/>
+                    <SolidColorBrush x:Key="ErrorBrush" Color="#FF6B6B"/>
+                    <SolidColorBrush x:Key="SubtleBorderBrush" Color="#505050"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
 
     <Application.Styles>
         <FluentTheme />

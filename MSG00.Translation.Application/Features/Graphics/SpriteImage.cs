@@ -137,6 +137,21 @@ public static class SpriteImage
         return (image with { Pixels = pixels }, reverted);
     }
 
+    /// <summary>
+    /// the cell without the OAMs whose tiles are used several times in it (plates, frames, repeated icons), in the same
+    /// area; those tiles are edited on their own (<see cref="SpritePart"/>), so the picture shows only what is the cell's own
+    /// </summary>
+    public static SpriteCell WithoutSharedTiles(SpriteCell cell)
+    {
+        var shared = SharedInCell(cell);
+        return new SpriteCell
+        {
+            Index = cell.Index,
+            Oams = cell.Oams.Where((_, i) => !shared[i]).ToList(),
+            Area = (cell.Left, cell.Top, cell.Width, cell.Height),
+        };
+    }
+
     /// <summary>per OAM of the cell: its tiles are used by several OAMs of the cell (plates, frames)</summary>
     internal static bool[] SharedInCell(SpriteCell cell) =>
         cell.Oams.Select(o => cell.Oams.Count(x => x.TileOffset == o.TileOffset) > 1).ToArray();

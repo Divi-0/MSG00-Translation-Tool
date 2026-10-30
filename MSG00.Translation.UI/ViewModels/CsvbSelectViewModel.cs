@@ -20,6 +20,7 @@ using MSG00.Translation.Application.Features.Csvb.EvmBase;
 using MSG00.Translation.Application.Features.Csvb.Table;
 using MSG00.Translation.Application.Features.Csvb.Mapi.Conversation;
 using MSG00.Translation.UI.Models;
+using MSG00.Translation.UI.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -168,6 +169,22 @@ namespace MSG00.Translation.UI.ViewModels
         {
             get => _currentView;
             set => SetProperty(ref _currentView, value);
+        }
+
+        public IReadOnlyList<string> Themes => ThemeSettings.Themes;
+
+        private string _theme = ThemeSettings.Load();
+        public string Theme
+        {
+            get => _theme;
+            set
+            {
+                if (SetProperty(ref _theme, value))
+                {
+                    ThemeSettings.Apply(value);
+                    ThemeSettings.Save(value);
+                }
+            }
         }
 
         public ICommand OpenRomCommand => new AsyncRelayCommand(OpenRomAsync);

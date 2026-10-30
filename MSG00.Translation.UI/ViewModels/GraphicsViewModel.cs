@@ -47,22 +47,28 @@ namespace MSG00.Translation.UI.ViewModels
             _storageProvider = storageProvider;
             _romPath = romPath;
 
-            var items = reader.ReadBackgrounds(narc).Select(x => new GraphicsItem(x)).ToList();
+            var pictures = reader.ReadBackgrounds(narc).Select(x => new GraphicsItem(x)).ToList();
+            var sharedTiles = new List<GraphicsItem>();
             foreach (var sprites in reader.ReadSprites(narc))
             {
                 // animation frames often repeat a cell exactly; show each picture once, leave out empty cells
+                // (cells of shared tiles only, e.g. a lone plate, are under "Shared tiles")
                 var seen = new HashSet<string>();
-                foreach (var cell in sprites.Cells)
+                foreach (var item in sprites.Cells.Select(x => new GraphicsItem(sprites, x)))
                 {
-                    var pixels = SpriteImage.Render(sprites, cell).Pixels;
-                    if (pixels.Where((_, i) => i % 4 == 3).Any(a => a != 0) && seen.Add(Convert.ToHexString(MD5.HashData(pixels))))
+                    var pixels = item.Render().Pixels;
+                    if (IsVisible(pixels) && seen.Add(Convert.ToHexString(MD5.HashData(pixels))))
                     {
-                        items.Add(new GraphicsItem(sprites, cell));
+                        pictures.Add(item);
                     }
                 }
+
+                sharedTiles.AddRange(SpritePart.Shared(sprites).Select(x => new GraphicsItem(sprites, x)).Where(x => IsVisible(x.Render().Pixels)));
             }
 
-            Items = new ObservableCollection<GraphicsItem>(items);
+            Pictures = new ObservableCollection<GraphicsItem>(pictures);
+            SharedTiles = new ObservableCollection<GraphicsItem>(sharedTiles);
+            Items = [.. pictures, .. sharedTiles];
             foreach (var item in Items)
             {
                 item.LabelsChanged += (_, _) =>
@@ -78,18 +84,75 @@ namespace MSG00.Translation.UI.ViewModels
         /// <summary>the archive name without folder and extension, e.g. "Briefing"</summary>
         private string Archive => Path.GetFileNameWithoutExtension(_romPath);
 
-        /// <summary>selects the first item; creates the preview bitmap, so it is called on the UI thread after loading</summary>
-        public void SelectFirst() => SelectedItem = Items.FirstOrDefault();
+        private static bool IsVisible(byte[] pixels) => pixels.Where((_, i) => i % 4 == 3).Any(a => a != 0);
 
-        public ObservableCollection<GraphicsItem> Items { get; }
+        /// <summary>selects the first item; creates the preview bitmap, so it is called on the UI thread after loading</summary>
+        public void SelectFirst()
+        {
+            SelectedPicture = Pictures.FirstOrDefault();
+            SelectedSharedTiles = SharedTiles.FirstOrDefault();
+            SelectedItem = SelectedPicture ?? SelectedSharedTiles;
+        }
+
+        /// <summary>every item: <see cref="Pictures"/> and <see cref="SharedTiles"/></summary>
+        public IReadOnlyList<GraphicsItem> Items { get; }
+
+        /// <summary>backgrounds and sprite cells, sprite cells without the tiles they use several times</summary>
+        public ObservableCollection<GraphicsItem> Pictures { get; }
+
+        /// <summary>sprite tiles used several times in a cell (plates, frames, icons), hidden in the pictures; nothing to translate</summary>
+        public ObservableCollection<GraphicsItem> SharedTiles { get; }
 
         public bool HasNoItems => Items.Count == 0;
 
+        public bool HasSharedTiles => SharedTiles.Count > 0;
+
+        private int _selectedTab;
+        /// <summary>0: pictures, 1: shared tiles; the selected item is the one selected in that list</summary>
+        public int SelectedTab
+        {
+            get => _selectedTab;
+            set
+            {
+                if (SetProperty(ref _selectedTab, value))
+                {
+                    SelectedItem = value == 1 ? SelectedSharedTiles : SelectedPicture;
+                }
+            }
+        }
+
+        private GraphicsItem? _selectedPicture;
+        public GraphicsItem? SelectedPicture
+        {
+            get => _selectedPicture;
+            set
+            {
+                if (SetProperty(ref _selectedPicture, value) && value != null)
+                {
+                    SelectedItem = value;
+                }
+            }
+        }
+
+        private GraphicsItem? _selectedSharedTiles;
+        public GraphicsItem? SelectedSharedTiles
+        {
+            get => _selectedSharedTiles;
+            set
+            {
+                if (SetProperty(ref _selectedSharedTiles, value) && value != null)
+                {
+                    SelectedItem = value;
+                }
+            }
+        }
+
         private GraphicsItem? _selectedItem;
+        /// <summary>the item shown and edited: selected in the list of the open tab</summary>
         public GraphicsItem? SelectedItem
         {
             get => _selectedItem;
-            set
+            private set
             {
                 if (SetProperty(ref _selectedItem, value))
                 {
@@ -194,7 +257,7 @@ namespace MSG00.Translation.UI.ViewModels
         /// <summary>the DS shows the top 192 rows of a background</summary>
         public int VisibleHeight => SelectedItem?.IsBackground == true ? 192 : 0;
 
-        public bool IsSprite => SelectedItem is { IsBackground: false };
+        public bool IsSprite => SelectedItem is { IsSpriteCell: true };
 
         public bool AllowShared
         {
@@ -206,6 +269,8 @@ namespace MSG00.Translation.UI.ViewModels
                     item.AllowShared = value;
                     item.HasUnappliedLabels = item.Labels.Count > 0;
                     RaisePropertyChanged(nameof(AllowShared));
+                    // the picture shows the shared tiles only while they may be changed
+                    UpdatePreview();
                 }
             }
         }
@@ -468,16 +533,19 @@ namespace MSG00.Translation.UI.ViewModels
         private async Task<(bool Applied, List<string> Notes)> ApplyLabelsAsync(GraphicsItem item)
         {
             var (image, reverted, notAsPainted) = item.LabelImageToImport();
-            var notes = new List<string>();
-            if (!await ImportImageAsync(item, image, $"Apply to ROM: {item.Label}", askOnlyWhenNeeded: true))
-            {
-                return (false, notes);
-            }
+            return await ImportImageAsync(item, image, $"Apply to ROM: {item.Label}", askOnlyWhenNeeded: true)
+                ? (true, SharedTileNotes(item, reverted, notAsPainted))
+                : (false, []);
+        }
 
+        /// <summary>notes about changed sprite pixels on tiles used more than once in the cell (see <see cref="GraphicsItem.ImageToImport"/>)</summary>
+        private static List<string> SharedTileNotes(GraphicsItem item, int reverted, int notAsPainted)
+        {
+            var notes = new List<string>();
             if (reverted > 0)
             {
-                notes.Add($"{item.Label}: {reverted} changed pixels lie on sprite tiles that are used more than once in this cell (plates, frames) and were left as they were, "
-                    + "otherwise the change would show on every copy. Keep the text inside the area of the old text, or tick \"Allow shared tiles\" when the other copies are hidden.");
+                notes.Add($"{item.Label}: {reverted} changed pixels lie outside the cell's own parts, on sprite tiles that are used more than once in this cell (plates, frames), and were left as they were, "
+                    + "otherwise the change would show on every copy. Keep the text inside the area of the old text, or tick \"Show and change shared tiles\" when the other copies are hidden.");
             }
 
             if (notAsPainted > 0)
@@ -485,25 +553,37 @@ namespace MSG00.Translation.UI.ViewModels
                 notes.Add($"{item.Label}: {notAsPainted} pixels made transparent still show the plate behind them: its tiles are used more than once in this cell and are not cleared.");
             }
 
-            return (true, notes);
+            return notes;
         }
 
         /// <summary>
-        /// Replaces the selected background or sprite cell with the image; colors are matched to the palette.
+        /// Replaces the selected background or sprite cell with the image; colors are matched to the palette. Sprite
+        /// pixels on tiles used more than once in the cell are set back like for labels (unless "Show and change shared tiles").
         /// </summary>
         private async Task ImportAsync()
         {
-            if (SelectedItem is not { } item || await PngImageFile.ImportAsync(_storageProvider) is not { } image)
+            if (SelectedItem is not { } item || await PngImageFile.ImportAsync(_storageProvider) is not { } png)
             {
                 return;
             }
 
-            if (await ImportImageAsync(item, image, "Import") && item.LabelBase != null)
+            var (image, reverted, notAsPainted) = item.ImageToImport(png);
+            if (!await ImportImageAsync(item, image, "Import"))
+            {
+                return;
+            }
+
+            if (item.LabelBase != null)
             {
                 // labels are painted on the imported image from now on (e.g. a background cleaned in an image editor)
-                item.LabelBase = item.Render();
+                item.ResetLabelBase();
                 item.HasUnappliedLabels = item.Labels.Count > 0;
                 UpdatePreview();
+            }
+
+            if (SharedTileNotes(item, reverted, notAsPainted) is { Count: > 0 } notes)
+            {
+                await ShowMessageAsync("Import", string.Join("\n\n", notes));
             }
         }
 
@@ -594,21 +674,45 @@ namespace MSG00.Translation.UI.ViewModels
     /// <summary>a label moved or resized with the mouse (area before and after), or drawn (<paramref name="AddedAt"/> = its index)</summary>
     public sealed record LabelEdit(TextLabel Label, PixelRect Before, PixelRect After, int? AddedAt = null);
 
-    /// <summary>a background or one sprite cell of the archive</summary>
+    /// <summary>a background, one sprite cell of the archive, or a block of sprite tiles used several times in a cell</summary>
     public sealed class GraphicsItem
     {
         private readonly Background? _background;
         private readonly SpriteSet? _sprites;
         private readonly SpriteCell? _cell;
 
+        /// <summary>the cell without the OAMs whose tiles it uses several times (plates, frames), see <see cref="SpriteImage.WithoutSharedTiles"/></summary>
+        private readonly SpriteCell? _ownCell;
+
+        private readonly SpritePart? _part;
+
+        /// <summary>the image the labels are painted on, without and with the shared tiles of the cell</summary>
+        private (RgbaImage Own, RgbaImage All)? _labelBase;
+
         /// <summary>the text labels painted onto the item (<see cref="LabelPainter"/>)</summary>
         public ObservableCollection<TextLabel> Labels { get; } = new();
 
-        /// <summary>keep sprite changes on tiles used more than once in the cell (see <see cref="SpriteImage.RevertSharedTiles"/>)</summary>
+        /// <summary>
+        /// sprite cells: show the tiles used more than once in the cell (plates, frames) and keep changes on them (see
+        /// <see cref="SpriteImage.RevertSharedTiles"/>); otherwise they are hidden and edited as items of their own
+        /// </summary>
         public bool AllowShared { get; set; }
 
         /// <summary>the image the labels are painted on: the item as it was when the first label was added (or after the last PNG import)</summary>
-        public RgbaImage? LabelBase { get; set; }
+        public RgbaImage? LabelBase => _labelBase is { } images ? AllowShared ? images.All : images.Own : null;
+
+        /// <summary>keeps the item as it is now as the image the labels are painted on, unless there is one already</summary>
+        public void KeepLabelBase() => _labelBase ??= Renders();
+
+        /// <summary>the item as it is now becomes the image the labels are painted on (after an import)</summary>
+        public void ResetLabelBase() => _labelBase = Renders();
+
+        private (RgbaImage Own, RgbaImage All) Renders() => _cell != null
+            ? (SpriteImage.Render(_sprites!, _ownCell!), SpriteImage.Render(_sprites!, _cell))
+            : (Render(), Render());
+
+        /// <summary>the cell as the picture shows it</summary>
+        private SpriteCell? Cell => AllowShared ? _cell : _ownCell;
 
         /// <summary>labels changed since they were last applied to the archive</summary>
         public bool HasUnappliedLabels { get; set; }
@@ -624,6 +728,9 @@ namespace MSG00.Translation.UI.ViewModels
 
         public bool IsBackground => _background != null;
 
+        /// <summary>a sprite cell (not a background or a block of shared tiles)</summary>
+        public bool IsSpriteCell => _cell != null;
+
         /// <summary>the item with its labels painted on</summary>
         public RgbaImage RenderWithLabels()
         {
@@ -631,27 +738,29 @@ namespace MSG00.Translation.UI.ViewModels
             return Labels.Count > 0 ? LabelPainter.Paint(image, Labels) : image;
         }
 
+        /// <summary>the painted image to import, see <see cref="ImageToImport"/></summary>
+        public (RgbaImage Image, int Reverted, int NotAsPainted) LabelImageToImport() => ImageToImport(RenderWithLabels());
+
         /// <summary>
-        /// The painted image to import: for sprite cells, pixels that would land on tiles used more than once in the
-        /// cell are set back unless <see cref="AllowShared"/>.
+        /// The image (painted or a PNG) to import: for sprite cells, pixels that would land on tiles used more than
+        /// once in the cell are set back unless <see cref="AllowShared"/>.
         /// </summary>
         /// <returns>also how many pixels were set back, and how many stay visible or hidden other than painted
         /// (a cleared pixel over plate tiles used more than once in the cell is not cleared)</returns>
-        public (RgbaImage Image, int Reverted, int NotAsPainted) LabelImageToImport()
+        public (RgbaImage Image, int Reverted, int NotAsPainted) ImageToImport(RgbaImage image)
         {
-            var image = RenderWithLabels();
-            if (_cell == null)
+            if (Cell is not { } cell)
             {
                 return (image, 0, 0);
             }
 
-            var (result, reverted) = AllowShared ? (image, 0) : SpriteImage.RevertSharedTiles(_cell, Render(), image);
-            return (result, reverted, SpriteImage.VisibilityDifferences(result, SpriteImage.RenderImported(_sprites!, _cell, result)));
+            var (result, reverted) = AllowShared ? (image, 0) : SpriteImage.RevertSharedTiles(cell, Render(), image);
+            return (result, reverted, SpriteImage.VisibilityDifferences(result, SpriteImage.RenderImported(_sprites!, cell, result)));
         }
 
         public void SetLabels(IEnumerable<TextLabel> labels, bool allowShared)
         {
-            LabelBase ??= Render();
+            KeepLabelBase();
             AllowShared = allowShared;
             // one by one (not Clear) so the removed labels are unsubscribed
             while (Labels.Count > 0)
@@ -682,7 +791,7 @@ namespace MSG00.Translation.UI.ViewModels
 
         private void OnLabelChanged(object? sender, EventArgs e)
         {
-            LabelBase ??= Render();
+            KeepLabelBase();
             HasUnappliedLabels = true;
             LabelsChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -699,9 +808,19 @@ namespace MSG00.Translation.UI.ViewModels
         {
             _sprites = sprites;
             _cell = cell;
+            _ownCell = SpriteImage.WithoutSharedTiles(cell);
             Labels.CollectionChanged += OnLabelsChanged;
             Label = $"{sprites.Name.Split('/').Last()} #{cell.Index}";
             FileLabel = $"{sprites.Name.Split('/').Last()}#{cell.Index}";
+        }
+
+        public GraphicsItem(SpriteSet sprites, SpritePart part)
+        {
+            _sprites = sprites;
+            _part = part;
+            Labels.CollectionChanged += OnLabelsChanged;
+            Label = $"{sprites.Name.Split('/').Last()} tiles {part.TileOffset} ({part.Width}×{part.Height}, {part.Uses}×)";
+            FileLabel = Path.GetFileNameWithoutExtension(part.FileName(sprites.Name.Split('/').Last()));
         }
 
         public string Label { get; }
@@ -711,9 +830,17 @@ namespace MSG00.Translation.UI.ViewModels
 
         public string Info => _background is { } background
             ? $"Background {background.Width} × {background.Height} px (the DS shows the top 192 rows), {background.BitsPerPixel}-bit colors, room for {background.TileCount} tiles"
-            : $"Sprite cell {_cell!.Width} × {_cell.Height} px, {_cell.Oams.Count} parts. Other cells using the same tiles (animation frames, selected states) change too.";
+            : _part is { } part
+                ? $"Tiles {part.Width} × {part.Height} px at byte {part.TileOffset} of {_sprites!.Name.Split('/').Last()}, shown with palette {part.Palette}. "
+                  + $"They are shown {part.Uses}× in the cells (plates, frames, icons), a change shows at every place. Nothing to translate here unless text is drawn into these tiles."
+                : $"Sprite cell {_cell!.Width} × {_cell.Height} px, {_cell.Oams.Count} parts. Other cells using the same tiles (animation frames, selected states) change too."
+                  + (_ownCell!.Oams.Count < _cell.Oams.Count && !AllowShared
+                      ? $" {_cell.Oams.Count - _ownCell.Oams.Count} parts with tiles used several times in the cell (plates, frames) are hidden, they are under \"Shared tiles\"."
+                      : string.Empty);
 
-        public RgbaImage Render() => _background != null ? BackgroundImage.Render(_background) : SpriteImage.Render(_sprites!, _cell!);
+        public RgbaImage Render() => _background != null ? BackgroundImage.Render(_background)
+            : _part != null ? _part.Render(_sprites!)
+            : SpriteImage.Render(_sprites!, Cell!);
 
         /// <summary>every visible pixel of the image has a color of the palette (in DS colors, 5 bits per channel): a new palette is not needed</summary>
         public bool FitsPalette(RgbaImage image)
@@ -732,7 +859,7 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         /// <summary>8-bit backgrounds and 8-bit sprites with a palette of their own can get a new palette made from the imported image</summary>
-        public bool CanCreatePalette => _background != null ? BackgroundPalette.CanCreate(_background) : SpritePalette.CanCreate(_sprites!, _cell!);
+        public bool CanCreatePalette => _background != null ? BackgroundPalette.CanCreate(_background) : _part == null && SpritePalette.CanCreate(_sprites!, Cell!);
 
         /// <summary>what "Yes" does, for the question before the import</summary>
         public string NewPaletteInfo => _background != null
@@ -775,13 +902,17 @@ namespace MSG00.Translation.UI.ViewModels
                 return writer.Write(narc, _background);
             }
 
-            if (newPalette)
+            if (_part != null)
             {
-                (_sprites!.Colors, _sprites.Tiles) = SpritePalette.Import(_sprites, _cell!, image);
+                _sprites!.Tiles = _part.Import(_sprites, image);
+            }
+            else if (newPalette)
+            {
+                (_sprites!.Colors, _sprites.Tiles) = SpritePalette.Import(_sprites, Cell!, image);
             }
             else
             {
-                _sprites!.Tiles = SpriteImage.Import(_sprites, _cell!, image);
+                _sprites!.Tiles = SpriteImage.Import(_sprites, Cell!, image);
             }
 
             return writer.Write(narc, _sprites);

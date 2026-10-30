@@ -20,13 +20,13 @@
 						<TextBlock Text="{Binding Label}" Margin="{Binding Indent}" FontWeight="SemiBold" Padding="0,8,0,0"/>
 					</DataTemplate>
 					<DataTemplate DataType="models:ConversationMarkerRow">
-						<TextBlock Text="{Binding Label}" Margin="{Binding Indent}" Foreground="SteelBlue" FontStyle="Italic"/>
+						<TextBlock Text="{Binding Label}" Margin="{Binding Indent}" Foreground="{DynamicResource InfoBrush}" FontStyle="Italic"/>
 					</DataTemplate>
 					<DataTemplate DataType="models:ConversationTextEntry">
 						<StackPanel Orientation="Vertical" Spacing="2" Margin="{Binding Indent}">
-							<TextBlock Text="{Binding Kind}" FontSize="11" Foreground="Gray"/>
-							<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" FontFamily="Consolas, Courier New, monospace" Foreground="Black" Width="420" HorizontalAlignment="Left"/>
-							<TextBlock Text="{Binding Warning, Mode=OneWay}" Foreground="Red" IsVisible="{Binding HasWarning, Mode=OneWay}" TextWrapping="Wrap"/>
+							<TextBlock Text="{Binding Kind}" FontSize="11" Foreground="{DynamicResource HintBrush}"/>
+							<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" FontFamily="Consolas, Courier New, monospace" Width="420" HorizontalAlignment="Left"/>
+							<TextBlock Text="{Binding Warning, Mode=OneWay}" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding HasWarning, Mode=OneWay}" TextWrapping="Wrap"/>
 							<StackPanel Orientation="Horizontal" Spacing="4">
 								<Button Command="{Binding SplitCommand}" IsVisible="{Binding HasTooManyLines, Mode=OneWay}">Move lines 4+ to new box</Button>
 								<Button Command="{Binding AddBoxCommand}">Add box after</Button>

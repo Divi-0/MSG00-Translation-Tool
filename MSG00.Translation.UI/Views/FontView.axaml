@@ -57,7 +57,7 @@
 				<TextBox Text="{Binding NewCharacters, Mode=TwoWay}" Width="460" PlaceholderText="type or paste characters, e.g. ąćęłńśźż"/>
 				<Button Command="{Binding AddCharactersCommand}">Add</Button>
 			</StackPanel>
-			<TextBlock Text="{Binding Message, Mode=OneWay}" Foreground="SteelBlue" TextWrapping="Wrap"/>
+			<TextBlock Text="{Binding Message, Mode=OneWay}" Foreground="{DynamicResource InfoBrush}" TextWrapping="Wrap"/>
 		</StackPanel>
 
 		<DockPanel Grid.Row="2" Grid.Column="0">
@@ -67,12 +67,12 @@
 				<ListBox.ItemTemplate>
 					<DataTemplate DataType="vm:FontCharacterRow">
 						<Grid ColumnDefinitions="auto, *, auto" ColumnSpacing="8">
-							<Border Grid.Column="0" BorderBrush="#C0C0C0" BorderThickness="1">
+							<Border Grid.Column="0" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1">
 								<Image Source="{Binding Preview, Mode=OneWay}" Width="18" Height="33" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None"/>
 							</Border>
 							<StackPanel Grid.Column="1" VerticalAlignment="Center">
 								<TextBlock Text="{Binding Label}" FontFamily="Consolas, Courier New, monospace"/>
-								<TextBlock Text="no pixels yet" Foreground="Red" FontSize="11" IsVisible="{Binding IsEmpty, Mode=OneWay}"/>
+								<TextBlock Text="no pixels yet" Foreground="{DynamicResource ErrorBrush}" FontSize="11" IsVisible="{Binding IsEmpty, Mode=OneWay}"/>
 							</StackPanel>
 							<Button Grid.Column="2" Command="{Binding RemoveCommand}" VerticalAlignment="Center" ToolTip.Tip="Remove">✕</Button>
 						</Grid>
@@ -82,7 +82,7 @@
 		</DockPanel>
 
 		<StackPanel Grid.Row="2" Grid.Column="1" Orientation="Vertical" Spacing="8">
-			<TextBlock Text="{Binding SelectionInfo, Mode=OneWay}" TextWrapping="Wrap" Foreground="Gray"/>
+			<TextBlock Text="{Binding SelectionInfo, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource HintBrush}"/>
 			<StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding HasSelection, Mode=OneWay}">
 				<ItemsControl ItemsSource="{Binding Pixels, Mode=OneWay}" HorizontalAlignment="Left">
 					<ItemsControl.ItemsPanel>
@@ -105,8 +105,8 @@
 
 		<StackPanel Grid.Row="3" Grid.ColumnSpan="2" Orientation="Vertical" Spacing="4">
 			<TextBlock Text="Preview (as the game draws it, applied or not)" FontWeight="SemiBold"/>
-			<TextBox Text="{Binding PreviewText, Mode=TwoWay}" AcceptsReturn="True" Foreground="Black" MaxWidth="700" HorizontalAlignment="Left" Width="700"/>
-			<Border Background="White" BorderBrush="#C0C0C0" BorderThickness="1" HorizontalAlignment="Left" Padding="4">
+			<TextBox Text="{Binding PreviewText, Mode=TwoWay}" AcceptsReturn="True" MaxWidth="700" HorizontalAlignment="Left" Width="700"/>
+			<Border Background="White" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" HorizontalAlignment="Left" Padding="4">
 				<LayoutTransformControl>
 					<LayoutTransformControl.LayoutTransform>
 						<ScaleTransform ScaleX="3" ScaleY="3"/>

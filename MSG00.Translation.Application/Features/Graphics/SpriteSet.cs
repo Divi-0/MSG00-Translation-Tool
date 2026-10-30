@@ -34,13 +34,16 @@ public sealed class SpriteCell
 
     public required IReadOnlyList<Oam> Oams { get; init; }
 
-    public int Left => Oams.Min(x => x.X);
+    /// <summary>area of the cell when it shows only some OAMs of another cell and keeps that cell's size (see <see cref="SpriteImage.WithoutSharedTiles"/>)</summary>
+    public (int Left, int Top, int Width, int Height)? Area { get; init; }
 
-    public int Top => Oams.Min(x => x.Y);
+    public int Left => Area?.Left ?? Oams.Min(x => x.X);
 
-    public int Width => Oams.Max(x => x.X + x.Width) - Left;
+    public int Top => Area?.Top ?? Oams.Min(x => x.Y);
 
-    public int Height => Oams.Max(x => x.Y + x.Height) - Top;
+    public int Width => Area?.Width ?? Oams.Max(x => x.X + x.Width) - Left;
+
+    public int Height => Area?.Height ?? Oams.Max(x => x.Y + x.Height) - Top;
 }
 
 /// <param name="TileOffset">byte offset of the first tile in <see cref="SpriteSet.Tiles"/>; the tiles follow row by row (1D mapping)</param>

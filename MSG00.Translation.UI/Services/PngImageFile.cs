@@ -54,21 +54,30 @@ public static class PngImageFile
     }
 
     /// <returns>null when the user cancelled</returns>
-    public static async Task<RgbaImage?> ImportAsync(IStorageProvider storageProvider)
+    public static async Task<RgbaImage?> ImportAsync(IStorageProvider storageProvider) =>
+        await PickAsync(storageProvider, allowMultiple: false) is [var first, ..] ? first.Image : null;
+
+    private static async Task<IReadOnlyList<(string Name, RgbaImage Image)>> PickAsync(IStorageProvider storageProvider, bool allowMultiple)
     {
         var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            AllowMultiple = false,
-            Title = "Import image",
+            AllowMultiple = allowMultiple,
+            Title = allowMultiple ? "Import images" : "Import image",
             FileTypeFilter = new List<FilePickerFileType> { PngFileType },
         });
 
-        if (!files.Any())
+        var images = new List<(string Name, RgbaImage Image)>();
+        foreach (var file in files)
         {
-            return null;
+            await using var stream = await file.OpenReadAsync();
+            images.Add((file.Name, Read(stream)));
         }
 
-        await using var stream = await files[0].OpenReadAsync();
+        return images;
+    }
+
+    private static RgbaImage Read(System.IO.Stream stream)
+    {
         using var loaded = new Bitmap(stream);
 
         var size = loaded.PixelSize;

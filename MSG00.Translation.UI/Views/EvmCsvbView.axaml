@@ -21,9 +21,9 @@
 					<DataTemplate DataType="models:EvmMessageRow">
 						<StackPanel Orientation="Vertical" Spacing="2">
 							<TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
-							<TextBlock Text="{Binding Original}" Foreground="Gray" TextWrapping="Wrap"/>
-							<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" FontFamily="Consolas, Courier New, monospace" Foreground="Black" Width="420" HorizontalAlignment="Left"/>
-							<TextBlock Text="{Binding Warning, Mode=OneWay}" Foreground="Red" IsVisible="{Binding HasWarning, Mode=OneWay}"/>
+							<TextBlock Text="{Binding Original}" Foreground="{DynamicResource HintBrush}" TextWrapping="Wrap"/>
+							<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" FontFamily="Consolas, Courier New, monospace" Width="420" HorizontalAlignment="Left"/>
+							<TextBlock Text="{Binding Warning, Mode=OneWay}" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding HasWarning, Mode=OneWay}"/>
 						</StackPanel>
 					</DataTemplate>
 				</ItemsControl.ItemTemplate>

@@ -6,6 +6,7 @@ using Avalonia.Platform.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MSG00.Translation.Application;
+using MSG00.Translation.UI.Services;
 using MSG00.Translation.UI.ViewModels;
 using MSG00.Translation.UI.Views;
 using Serilog;
@@ -23,6 +24,8 @@ namespace MSG00.Translation.UI
         public override void Initialize()
         {
             AvaloniaXamlLoader.Load(this);
+
+            ThemeSettings.Apply(ThemeSettings.Load());
         }
 
         public override void OnFrameworkInitializationCompleted()

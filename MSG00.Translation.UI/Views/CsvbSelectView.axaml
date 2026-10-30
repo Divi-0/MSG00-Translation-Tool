@@ -9,11 +9,17 @@
              x:Class="MSG00.Translation.UI.Views.CsvbSelectView"
 			 x:DataType="vm:CsvbSelectViewModel">
 	<Grid RowDefinitions="auto, *" ColumnDefinitions="260, *">
-		<StackPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="8">
-			<Button Command="{Binding OpenRomCommand}">Open ROM</Button>
-			<Button Command="{Binding SaveRomAsCommand}" IsEnabled="{Binding IsRomOpen, Mode=OneWay}">Save ROM as…</Button>
-			<TextBlock Text="{Binding RomTitle, Mode=OneWay}" VerticalAlignment="Center"/>
-		</StackPanel>
+		<DockPanel Grid.Row="0" Grid.ColumnSpan="2" Margin="8">
+			<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+				<TextBlock Text="Theme" VerticalAlignment="Center"/>
+				<ComboBox ItemsSource="{Binding Themes, Mode=OneTime}" SelectedItem="{Binding Theme, Mode=TwoWay}" Width="110"/>
+			</StackPanel>
+			<StackPanel Orientation="Horizontal" Spacing="8">
+				<Button Command="{Binding OpenRomCommand}">Open ROM</Button>
+				<Button Command="{Binding SaveRomAsCommand}" IsEnabled="{Binding IsRomOpen, Mode=OneWay}">Save ROM as…</Button>
+				<TextBlock Text="{Binding RomTitle, Mode=OneWay}" VerticalAlignment="Center"/>
+			</StackPanel>
+		</DockPanel>
 
 		<TreeView Grid.Row="1" Grid.Column="0"
 				  ItemsSource="{Binding Categories, Mode=OneWay}"

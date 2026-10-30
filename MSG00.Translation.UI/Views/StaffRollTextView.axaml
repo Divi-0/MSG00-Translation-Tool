@@ -8,7 +8,7 @@
 			 x:DataType="vm:StaffRollTextViewModel"
              x:Class="MSG00.Translation.UI.Views.StaffRollTextView">
 	<Grid RowDefinitions="auto, *, auto">
-		<TextBlock Grid.Row="0" Margin="12,12,12,0" Foreground="Gray" TextWrapping="Wrap"
+		<TextBlock Grid.Row="0" Margin="12,12,12,0" Foreground="{DynamicResource HintBrush}" TextWrapping="Wrap"
 				   Text="Each credit page has two texts: the left column (titles) and the right column (names), aligned line by line. Keep the line count and the leading full-width spaces (　) of every line."/>
 		<ScrollViewer Grid.Row="1">
 			<ItemsControl ItemsSource="{Binding Rows, Mode=OneWay}" Margin="12">
@@ -21,9 +21,9 @@
 					<DataTemplate DataType="models:StaffRollTextRow">
 						<StackPanel Orientation="Vertical" Spacing="2">
 							<TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
-							<TextBlock Text="{Binding Original}" Foreground="Gray" TextWrapping="Wrap"/>
-							<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" FontFamily="MS Gothic, Consolas, monospace" Foreground="Black" Width="460" HorizontalAlignment="Left"/>
-							<TextBlock Text="{Binding Warning, Mode=OneWay}" Foreground="Red" IsVisible="{Binding HasWarning, Mode=OneWay}"/>
+							<TextBlock Text="{Binding Original}" Foreground="{DynamicResource HintBrush}" TextWrapping="Wrap"/>
+							<TextBox Text="{Binding Text, Mode=TwoWay}" AcceptsReturn="True" FontFamily="MS Gothic, Consolas, monospace" Width="460" HorizontalAlignment="Left"/>
+							<TextBlock Text="{Binding Warning, Mode=OneWay}" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding HasWarning, Mode=OneWay}"/>
 						</StackPanel>
 					</DataTemplate>
 				</ItemsControl.ItemTemplate>

@@ -7,8 +7,7 @@
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="MSG00.Translation.UI.Views.MainWindow"
         Icon="/Assets/Icons/icon.png"
-        Title="MOBILE SUIT GUNDAM 00 Translation Tool"
-		Background="White">
+        Title="MOBILE SUIT GUNDAM 00 Translation Tool">
 	<Grid>
 		<views:MainView />
 	</Grid>

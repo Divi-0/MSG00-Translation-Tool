@@ -154,6 +154,23 @@ public class SpriteImageTests
     }
 
     [Fact]
+    public void WithoutSharedTiles_LeavesOutTilesUsedTwiceAndKeepsTheArea()
+    {
+        var sprites = Read();
+        var cell = sprites.Cells[0];
+        var plate = new SpriteCell { Index = 5, Oams = [cell.Oams[0], cell.Oams[2], cell.Oams[2] with { X = 16 }] };
+
+        var own = SpriteImage.WithoutSharedTiles(plate);
+
+        own.Oams.ShouldBe([cell.Oams[0]]);
+        (own.Left, own.Top, own.Width, own.Height).ShouldBe((plate.Left, plate.Top, plate.Width, plate.Height));
+        var image = SpriteImage.Render(sprites, own);
+        Pixel(image, 0, 0).ShouldBe((0, 255, 0, 255));
+        Pixel(image, 4, 0).ShouldBe((0, 0, 0, 0)); // the green part alone, without anything behind it
+        Pixel(image, 8, 0).ShouldBe((0, 0, 0, 0)); // the blue plate, used twice, is left out
+    }
+
+    [Fact]
     public void VisibilityDifferences_CountsOnlyTransparency()
     {
         var a = new RgbaImage(3, 1, [1, 2, 3, 255, 0, 0, 0, 0, 9, 9, 9, 255]);
