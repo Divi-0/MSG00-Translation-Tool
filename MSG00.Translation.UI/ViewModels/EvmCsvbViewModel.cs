@@ -13,6 +13,7 @@ using MSG00.Translation.UI.Services;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using ICommand = System.Windows.Input.ICommand;
@@ -22,7 +23,7 @@ namespace MSG00.Translation.UI.ViewModels
     /// <summary>
     /// Edits the messages (EV_SEQ command 0x67) of a mission script (Ev/**/EVM_*.csvb).
     /// </summary>
-    public class EvmCsvbViewModel : ViewModelBase
+    public class EvmCsvbViewModel : ViewModelBase, ITextSearchable
     {
         private readonly EvmBaseCsvb _evmBaseCsvb;
         private readonly IStorageProvider _storageProvider;
@@ -43,6 +44,8 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         public ObservableCollection<EvmMessageRow> Rows { get; }
+
+        public IEnumerable<SearchableText> SearchableTexts => Rows.Select(x => new SearchableText(x, x.Label, x.Text, x.Original));
 
         /// <summary>e.g. EVM_UNI013/014: the mission shows only cut-ins (Cut/CUTIN.fcmd), the script has no text</summary>
         public bool HasNoMessages => Rows.Count == 0;

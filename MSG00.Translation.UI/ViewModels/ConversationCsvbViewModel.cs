@@ -18,7 +18,7 @@ using System.Windows.Input;
 
 namespace MSG00.Translation.UI.ViewModels
 {
-    public class ConversationCsvbViewModel : CsvbViewModelBase
+    public class ConversationCsvbViewModel : CsvbViewModelBase, ITextSearchable
     {
         private readonly ConversationCsvb _conversationCsvb;
         private readonly IWriter _writer;
@@ -84,6 +84,27 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         private IEnumerable<ConversationTextEntry> TextEntries => Rows.OfType<ConversationTextEntry>();
+
+        /// <summary>labelled with the speaker of the text</summary>
+        public IEnumerable<SearchableText> SearchableTexts
+        {
+            get
+            {
+                string? speaker = null;
+                foreach (var row in Rows)
+                {
+                    switch (row)
+                    {
+                        case ConversationSpeakerRow speakerRow:
+                            speaker = speakerRow.Name;
+                            break;
+                        case ConversationTextEntry text:
+                            yield return new SearchableText(text, speaker ?? text.Kind, text.Text, string.Empty);
+                            break;
+                    }
+                }
+            }
+        }
 
         /// <summary>
         /// Writes the csvb into the ROM kept in memory; "Save ROM as" writes the new .nds.

@@ -11,6 +11,7 @@ using MSG00.Translation.UI.Services;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -20,7 +21,7 @@ namespace MSG00.Translation.UI.ViewModels
     /// <summary>
     /// Edits the cut-in lines of Cut/CUTIN.fcmd.
     /// </summary>
-    public class CutInCsvbViewModel : ViewModelBase
+    public class CutInCsvbViewModel : ViewModelBase, ITextSearchable
     {
         private readonly CutInCsvb _cutInCsvb;
         private readonly IWriter _writer;
@@ -39,6 +40,8 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         public ObservableCollection<CutInLineRow> Rows { get; }
+
+        public IEnumerable<SearchableText> SearchableTexts => Rows.Select(x => new SearchableText(x, x.Label, x.Text, x.Original));
 
         public ICommand SaveCommand => new AsyncRelayCommand(ApplyAsync);
 

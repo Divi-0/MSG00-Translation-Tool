@@ -24,7 +24,7 @@ using MSG00.Translation.UI.Models;
 
 namespace MSG00.Translation.UI.ViewModels
 {
-    public class PrologueCsvbViewModel : CsvbViewModelBase
+    public class PrologueCsvbViewModel : CsvbViewModelBase, ITextSearchable
     {
         /// <summary>the prologue plays this sequence of Snd/sound_data.sdat (found in RAM while the prologue runs)</summary>
         public const string PrologueMusic = "BGM_001";
@@ -334,6 +334,8 @@ namespace MSG00.Translation.UI.ViewModels
             get => _entries;
             set => SetProperty(ref _entries, value);
         }
+
+        public IEnumerable<SearchableText> SearchableTexts => Entries.Select((x, index) => new SearchableText(x, $"Text {index + 1}", x.Text, string.Empty));
 
         private ObservableCollection<ProloguePointerText> _textPointer = new();
         public ObservableCollection<ProloguePointerText> TextPointers

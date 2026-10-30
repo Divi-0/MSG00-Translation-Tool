@@ -10,6 +10,7 @@ using MSG00.Translation.UI.Models;
 using MSG00.Translation.UI.Services;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -19,7 +20,7 @@ namespace MSG00.Translation.UI.ViewModels
     /// <summary>
     /// Edits texts inside the ARM9 program (e.g. the in-game menu); they are written in place.
     /// </summary>
-    public class ProgramTextsViewModel : ViewModelBase
+    public class ProgramTextsViewModel : ViewModelBase, ITextSearchable
     {
         private readonly IRomService _romService;
         private readonly IStorageProvider _storageProvider;
@@ -39,6 +40,8 @@ namespace MSG00.Translation.UI.ViewModels
         public string Section { get; }
 
         public ObservableCollection<ProgramTextRow> Rows { get; }
+
+        public IEnumerable<SearchableText> SearchableTexts => Rows.Select(x => new SearchableText(x, x.Label, x.Text, x.Japanese));
 
         public ICommand SaveCommand => new AsyncRelayCommand(ApplyAsync);
 

@@ -11,6 +11,7 @@ using MSG00.Translation.UI.Services;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -20,7 +21,7 @@ namespace MSG00.Translation.UI.ViewModels
     /// <summary>
     /// Edits the translatable text columns (<see cref="TextColumns"/>) of a csvb table database like App/OG_MapMission.csvb.
     /// </summary>
-    public class TableCsvbViewModel : ViewModelBase
+    public class TableCsvbViewModel : ViewModelBase, ITextSearchable
     {
         private readonly TableCsvb _tableCsvb;
         private readonly IWriter _writer;
@@ -45,6 +46,8 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         public ObservableCollection<TableTextRow> Rows { get; }
+
+        public IEnumerable<SearchableText> SearchableTexts => Rows.Select(x => new SearchableText(x, x.RowLabel, x.Text, x.Original));
 
         public ICommand SaveCommand => new AsyncRelayCommand(ApplyAsync);
 

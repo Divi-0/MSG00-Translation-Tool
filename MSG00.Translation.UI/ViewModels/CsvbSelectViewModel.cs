@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ConversationEquivalence = MSG00.Translation.Application.Features.Csvb.Mapi.Conversation.Equivalence;
 using ConversationWriter = MSG00.Translation.Application.Features.Csvb.Mapi.Conversation.IWriter;
@@ -69,6 +70,9 @@ namespace MSG00.Translation.UI.ViewModels
         private readonly ILogger<CsvbSelectViewModel> _logger;
         private Uri? _openedRomUri;
 
+        /// <summary>the file of <see cref="CurrentView"/>, null when no editor is open</summary>
+        private RomFile? _currentFile;
+
         public CsvbSelectViewModel(IMediator mediator, IStorageProvider storageProvider, IWriter writer, ConversationWriter conversationWriter, TableWriter tableWriter, CutInWriter cutInWriter, StaffRollWriter staffRollWriter, GraphicsReader graphicsReader, GraphicsWriter graphicsWriter, IRomService romService, IFontService fontService, IMusicService musicService, ILogger<CsvbSelectViewModel> logger)
         {
             _fontService = fontService;
@@ -86,6 +90,7 @@ namespace MSG00.Translation.UI.ViewModels
             _romService = romService;
             _romService.Changed += (_, _) =>
             {
+                UpdateSearchIndex();
                 RaisePropertyChanged(nameof(IsRomOpen));
                 RaisePropertyChanged(nameof(RomTitle));
             };
@@ -126,6 +131,8 @@ namespace MSG00.Translation.UI.ViewModels
         {
             if (!await ConfirmLeaveAsync())
             {
+                _pendingReveal = null;
+
                 // after the tree has finished its own selection change, otherwise it keeps the clicked item
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -226,6 +233,8 @@ namespace MSG00.Translation.UI.ViewModels
 
                 _openedRomUri = files[0].Path;
                 CurrentView = null;
+                _currentFile = null;
+                ResetSearch();
                 Categories = new ObservableCollection<RomCategory>(_romService.CsvbFiles
                     .GroupBy(x => x.Category)
                     .OrderBy(x => CsvbCategories.Names.ToList().IndexOf(x.Key))
@@ -313,7 +322,9 @@ namespace MSG00.Translation.UI.ViewModels
                 }
 
                 CurrentView = view;
+                _currentFile = file;
                 (view as GraphicsViewModel)?.SelectFirst();
+                RevealPendingText(file);
             }
             catch (Exception e) when (navigation != _navigation)
             {
@@ -323,6 +334,7 @@ namespace MSG00.Translation.UI.ViewModels
             {
                 _logger.LogWarning("Can not edit {Path} ({Category}): {Reason}", file.Path, file.Category, e.Message);
                 CurrentView = null;
+                _currentFile = null;
                 IsLoading = false;
                 await ShowMessageAsync("Not supported yet", $"{file.Path} ({file.Category}) can not be edited yet.\n{e.Message}");
             }
@@ -330,6 +342,7 @@ namespace MSG00.Translation.UI.ViewModels
             {
                 _logger.LogError(e, "Could not read {Path}", file.Path);
                 CurrentView = null;
+                _currentFile = null;
                 IsLoading = false;
                 await ShowMessageAsync("Error", $"Could not read {file.Path}:\n{e.Message}");
             }
@@ -354,7 +367,8 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         /// <summary>reads the file, checks it can be written back unchanged and creates the editor; runs on a worker thread</summary>
-        private async Task<ViewModelBase> LoadEditorAsync(RomFile file)
+        /// <param name="log">false for the text search, which reads every file</param>
+        private async Task<ViewModelBase> LoadEditorAsync(RomFile file, bool log = true)
         {
             if (file.Category == FontCategory)
             {
@@ -364,7 +378,11 @@ namespace MSG00.Translation.UI.ViewModels
 
             if (file.Path == RomPaths.Arm9)
             {
-                _logger.LogInformation("Opened program texts {Section}", file.Name);
+                if (log)
+                {
+                    _logger.LogInformation("Opened program texts {Section}", file.Name);
+                }
+
                 return new ProgramTextsViewModel(_romService, _storageProvider, file.Name);
             }
 
@@ -374,7 +392,11 @@ namespace MSG00.Translation.UI.ViewModels
                 {
                     var narc = new byte[stream.Length];
                     await stream.ReadExactlyAsync(narc);
-                    _logger.LogInformation("Opened graphics archive {Path}", file.Path);
+                    if (log)
+                    {
+                        _logger.LogInformation("Opened graphics archive {Path}", file.Path);
+                    }
+
                     return new GraphicsViewModel(narc, _graphicsReader, _graphicsWriter, _romService, _storageProvider, file.Path);
                 }
 
@@ -408,8 +430,236 @@ namespace MSG00.Translation.UI.ViewModels
                     EvmBaseCsvb evm => new EvmCsvbViewModel(evm, _storageProvider, _mediator, _romService, file.Path),
                     _ => throw new NotSupportedException($"{csvb.Type} files are not supported yet"),
                 };
-                _logger.LogInformation("Opened {Path} as {Type} in {ViewModel}", file.Path, csvb.GetType().Name, view.GetType().Name);
+                if (log)
+                {
+                    _logger.LogInformation("Opened {Path} as {Type} in {ViewModel}", file.Path, csvb.GetType().Name, view.GetType().Name);
+                }
+
                 return view;
+            }
+        }
+
+        private const int MaxSearchResults = 500;
+
+        private string _searchQuery = string.Empty;
+        public string SearchQuery
+        {
+            get => _searchQuery;
+            set => SetProperty(ref _searchQuery, value);
+        }
+
+        private ObservableCollection<TextSearchResult> _searchResults = new();
+        public ObservableCollection<TextSearchResult> SearchResults
+        {
+            get => _searchResults;
+            private set
+            {
+                SetProperty(ref _searchResults, value);
+                RaisePropertyChanged(nameof(HasSearchResults));
+            }
+        }
+
+        public bool HasSearchResults => SearchResults.Count > 0;
+
+        private string _searchStatus = string.Empty;
+        public string SearchStatus
+        {
+            get => _searchStatus;
+            private set
+            {
+                SetProperty(ref _searchStatus, value);
+                RaisePropertyChanged(nameof(HasSearchStatus));
+            }
+        }
+
+        public bool HasSearchStatus => SearchStatus.Length > 0;
+
+        private bool _isSearching;
+        public bool IsSearching
+        {
+            get => _isSearching;
+            private set => SetProperty(ref _isSearching, value);
+        }
+
+        private TextSearchResult? _selectedSearchResult;
+        /// <summary>opens the file of the result and scrolls to its text</summary>
+        public TextSearchResult? SelectedSearchResult
+        {
+            get => _selectedSearchResult;
+            set
+            {
+                if (SetProperty(ref _selectedSearchResult, value) && value != null)
+                {
+                    OpenSearchResult(value);
+                }
+            }
+        }
+
+        public ICommand SearchCommand => new AsyncRelayCommand(SearchAsync);
+
+        public ICommand ClearSearchCommand => new RelayCommand(() =>
+        {
+            SearchQuery = string.Empty;
+            SearchResults = new();
+            SearchStatus = string.Empty;
+        });
+
+        /// <summary>raised when the editor of a search result is shown; the view scrolls to the row and selects the query</summary>
+        public event Action<TextReveal>? RevealTextRequested;
+
+        /// <summary>
+        /// Texts of every file, read on the first search (all files are opened once, which takes a moment) and kept until
+        /// another ROM is opened; "Apply to ROM" updates the applied file.
+        /// </summary>
+        private Task<Dictionary<RomFile, IReadOnlyList<TextSearchResult>>>? _searchIndex;
+
+        private CancellationTokenSource _searchIndexCancellation = new();
+
+        /// <summary>the result whose text is shown once its editor is open</summary>
+        private TextSearchResult? _pendingReveal;
+
+        private void ResetSearch()
+        {
+            _searchIndexCancellation.Cancel();
+            _searchIndexCancellation = new CancellationTokenSource();
+            _searchIndex = null;
+            _pendingReveal = null;
+            _selectedSearchResult = null;
+            SearchResults = new();
+            SearchStatus = string.Empty;
+        }
+
+        private async Task SearchAsync()
+        {
+            var query = SearchQuery.Trim();
+            if (query.Length == 0 || !_romService.IsOpen || IsSearching)
+            {
+                return;
+            }
+
+            IsSearching = true;
+            try
+            {
+                var files = Categories.SelectMany(x => x.Files).ToList();
+                var cancellation = _searchIndexCancellation.Token;
+                var index = await (_searchIndex ??= BuildSearchIndexAsync(files, cancellation));
+                if (cancellation.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                // the open editor may have edits not applied to the ROM yet; search what it shows
+                var current = _currentFile != null && CurrentView is ITextSearchable editor ? ToSearchResults(_currentFile, editor) : null;
+                var texts = files
+                    .SelectMany(x => x == _currentFile && current != null ? current : index.GetValueOrDefault(x) ?? [])
+                    .ToList();
+                var results = await Task.Run(() => TextSearch.Find(texts, query, MaxSearchResults));
+
+                _selectedSearchResult = null;
+                SearchResults = new ObservableCollection<TextSearchResult>(results);
+                SearchStatus = results.Count switch
+                {
+                    0 => "No text found.",
+                    1 => "1 text found.",
+                    >= MaxSearchResults => $"The first {MaxSearchResults} texts found.",
+                    var count => $"{count} texts found.",
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                // another ROM was opened meanwhile
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Text search for {Query} failed", query);
+                _searchIndex = null;
+                SearchStatus = $"Search failed: {e.Message}";
+            }
+            finally
+            {
+                IsSearching = false;
+            }
+        }
+
+        /// <summary>opens every file that has texts (not graphics or the font) like its editor would and keeps its texts</summary>
+        private async Task<Dictionary<RomFile, IReadOnlyList<TextSearchResult>>> BuildSearchIndexAsync(IReadOnlyList<RomFile> files, CancellationToken cancellation)
+        {
+            var textFiles = files
+                .Where(x => x.Category != FontCategory && !x.Path.EndsWith(".narc", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            IProgress<int> progress = new Progress<int>(read =>
+            {
+                if (!cancellation.IsCancellationRequested)
+                {
+                    SearchStatus = $"Reading the texts of all files… {read}/{textFiles.Count}";
+                }
+            });
+
+            var index = await Task.Run(async () =>
+            {
+                var index = new Dictionary<RomFile, IReadOnlyList<TextSearchResult>>();
+                foreach (var (file, read) in textFiles.Select((file, read) => (file, read)))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    progress.Report(read);
+                    try
+                    {
+                        if (await LoadEditorAsync(file, log: false) is ITextSearchable editor)
+                        {
+                            index[file] = ToSearchResults(file, editor);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        // files the editors refuse are not searched either
+                        _logger.LogDebug(e, "Text search skips {Path}", file.Path);
+                    }
+                }
+
+                return index;
+            }, cancellation);
+
+            _logger.LogInformation("Text search read {Files} files with {Texts} texts", index.Count, index.Values.Sum(x => x.Count));
+            return index;
+        }
+
+        /// <summary>"Apply to ROM" of the open editor: its file in the search index gets the applied texts</summary>
+        private void UpdateSearchIndex()
+        {
+            if (_searchIndex is { IsCompletedSuccessfully: true } searchIndex && _currentFile != null && CurrentView is ITextSearchable editor)
+            {
+                searchIndex.Result[_currentFile] = ToSearchResults(_currentFile, editor);
+            }
+        }
+
+        private static IReadOnlyList<TextSearchResult> ToSearchResults(RomFile file, ITextSearchable editor)
+            => editor.SearchableTexts.Select((x, index) => new TextSearchResult(file, index, x.Label, x.Text, x.Original)).ToList();
+
+        private void OpenSearchResult(TextSearchResult result)
+        {
+            _pendingReveal = result;
+            if (_currentFile == result.File && CurrentView != null)
+            {
+                RevealPendingText(result.File);
+                return;
+            }
+
+            // the tree selection opens the editor (asking first about unapplied edits) and then reveals the text
+            SelectedItem = result.File;
+        }
+
+        private void RevealPendingText(RomFile file)
+        {
+            var result = _pendingReveal;
+            _pendingReveal = null;
+            if (result == null || result.File != file)
+            {
+                return;
+            }
+
+            if (CurrentView is ITextSearchable editor && editor.SearchableTexts.ElementAtOrDefault(result.Index) is { } text)
+            {
+                RevealTextRequested?.Invoke(new TextReveal(text.Row, SearchQuery.Trim()));
             }
         }
 

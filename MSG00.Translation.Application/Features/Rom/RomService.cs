@@ -53,6 +53,9 @@ internal sealed class RomService : IRomService, IDisposable
     private Node? _rom;
     private readonly Dictionary<string, byte[]> _replacements = new();
 
+    /// <summary>files are read on worker threads too (opening an editor, the text search)</summary>
+    private readonly Lock _filesLock = new();
+
     public bool IsOpen => _rom != null;
 
     public string? FileName { get; private set; }
@@ -77,10 +80,14 @@ internal sealed class RomService : IRomService, IDisposable
         // parse before replacing the current ROM, so a failed open keeps the previous one
         var rom = Parse(romBytes);
 
-        _rom?.Dispose();
-        _rom = rom;
-        _romBytes = romBytes;
-        _replacements.Clear();
+        lock (_filesLock)
+        {
+            _rom?.Dispose();
+            _rom = rom;
+            _romBytes = romBytes;
+            _replacements.Clear();
+        }
+
         FileName = fileName;
         CsvbFiles = Navigator.IterateNodes(DataNode(rom), NavigationMode.DepthFirst)
             .Where(node => !node.IsContainer && EditableExtensions.Any(x => node.Name.EndsWith(x, StringComparison.OrdinalIgnoreCase)))
@@ -98,22 +105,29 @@ internal sealed class RomService : IRomService, IDisposable
 
     public Stream OpenFile(string path)
     {
-        if (_replacements.TryGetValue(path, out var replaced))
+        lock (_filesLock)
         {
-            return new MemoryStream(replaced, writable: false);
-        }
+            if (_replacements.TryGetValue(path, out var replaced))
+            {
+                return new MemoryStream(replaced, writable: false);
+            }
 
-        var node = FindFile(_rom ?? throw new InvalidOperationException("No ROM is open"), path);
-        var copy = new MemoryStream();
-        node.Stream!.WriteTo(copy);
-        copy.Position = 0;
-        return copy;
+            var node = FindFile(_rom ?? throw new InvalidOperationException("No ROM is open"), path);
+            var copy = new MemoryStream();
+            node.Stream!.WriteTo(copy);
+            copy.Position = 0;
+            return copy;
+        }
     }
 
     public void ReplaceFile(string path, byte[] data)
     {
-        FindFile(_rom ?? throw new InvalidOperationException("No ROM is open"), path);
-        _replacements[path] = data;
+        lock (_filesLock)
+        {
+            FindFile(_rom ?? throw new InvalidOperationException("No ROM is open"), path);
+            _replacements[path] = data;
+        }
+
         _logger.LogInformation("Replaced {Path} in memory ({Size} bytes, {ChangedFiles} changed files)", path, data.Length, _replacements.Count);
         Changed?.Invoke(this, EventArgs.Empty);
     }

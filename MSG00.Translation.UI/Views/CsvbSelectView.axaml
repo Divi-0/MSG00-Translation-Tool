@@ -21,21 +21,51 @@
 			</StackPanel>
 		</DockPanel>
 
-		<TreeView Grid.Row="1" Grid.Column="0"
-				  ItemsSource="{Binding Categories, Mode=OneWay}"
-				  SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
-				  IsVisible="{Binding IsRomOpen, Mode=OneWay}">
-			<TreeView.DataTemplates>
-				<TreeDataTemplate DataType="models:RomCategory" ItemsSource="{Binding Files}">
-					<TextBlock Text="{Binding Header}" FontWeight="SemiBold"/>
-				</TreeDataTemplate>
-				<DataTemplate DataType="rom:RomFile">
-					<TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Path}"/>
-				</DataTemplate>
-			</TreeView.DataTemplates>
-		</TreeView>
+		<Grid Grid.Row="1" Grid.Column="0" RowDefinitions="auto, auto, auto, *" IsVisible="{Binding IsRomOpen, Mode=OneWay}">
+			<!-- text search over all files; the first search reads every file once -->
+			<DockPanel Grid.Row="0" Margin="8,0,8,4">
+				<Button DockPanel.Dock="Right" Command="{Binding ClearSearchCommand}" ToolTip.Tip="Clear search" Margin="4,0,0,0">✕</Button>
+				<Button DockPanel.Dock="Right" Command="{Binding SearchCommand}" IsEnabled="{Binding !IsSearching, Mode=OneWay}" Margin="4,0,0,0">Search</Button>
+				<TextBox Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="Search texts…"
+						 ToolTip.Tip="Finds translated and Japanese texts in all files. Ignores case, full-/half-width, hiragana/katakana and line breaks.">
+					<TextBox.KeyBindings>
+						<KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/>
+					</TextBox.KeyBindings>
+				</TextBox>
+			</DockPanel>
+			<StackPanel Grid.Row="1" Margin="8,0,8,4" Spacing="2" IsVisible="{Binding HasSearchStatus, Mode=OneWay}">
+				<ProgressBar IsIndeterminate="True" IsVisible="{Binding IsSearching, Mode=OneWay}"/>
+				<TextBlock Text="{Binding SearchStatus, Mode=OneWay}" FontSize="11" Foreground="{DynamicResource HintBrush}" TextWrapping="Wrap"/>
+			</StackPanel>
+			<ListBox Grid.Row="2" MaxHeight="320" Margin="8,0,8,8"
+					 ItemsSource="{Binding SearchResults, Mode=OneWay}"
+					 SelectedItem="{Binding SelectedSearchResult, Mode=TwoWay}"
+					 IsVisible="{Binding HasSearchResults, Mode=OneWay}">
+				<ListBox.ItemTemplate>
+					<DataTemplate DataType="models:TextSearchResult">
+						<StackPanel Spacing="1" ToolTip.Tip="{Binding File.Path}">
+							<TextBlock Text="{Binding Header}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+							<TextBlock Text="{Binding Preview}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+						</StackPanel>
+					</DataTemplate>
+				</ListBox.ItemTemplate>
+			</ListBox>
 
-		<TransitioningContentControl Grid.Row="1" Grid.Column="1" Content="{Binding CurrentView, Mode=OneWay}">
+			<TreeView Grid.Row="3"
+					  ItemsSource="{Binding Categories, Mode=OneWay}"
+					  SelectedItem="{Binding SelectedItem, Mode=TwoWay}">
+				<TreeView.DataTemplates>
+					<TreeDataTemplate DataType="models:RomCategory" ItemsSource="{Binding Files}">
+						<TextBlock Text="{Binding Header}" FontWeight="SemiBold"/>
+					</TreeDataTemplate>
+					<DataTemplate DataType="rom:RomFile">
+						<TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Path}"/>
+					</DataTemplate>
+				</TreeView.DataTemplates>
+			</TreeView>
+		</Grid>
+
+		<TransitioningContentControl x:Name="Editor" Grid.Row="1" Grid.Column="1" Content="{Binding CurrentView, Mode=OneWay}">
 			<TransitioningContentControl.PageTransition>
 				<PageSlide Duration="00:00:00.4">
 					<PageSlide.SlideInEasing>

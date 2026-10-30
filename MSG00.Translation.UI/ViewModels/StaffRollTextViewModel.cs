@@ -11,6 +11,7 @@ using MSG00.Translation.UI.Services;
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -20,7 +21,7 @@ namespace MSG00.Translation.UI.ViewModels
     /// <summary>
     /// Edits the texts of a staff roll (2D/StaffRoll*.csvb).
     /// </summary>
-    public class StaffRollTextViewModel : ViewModelBase
+    public class StaffRollTextViewModel : ViewModelBase, ITextSearchable
     {
         private readonly StaffRollTextCsvb _staffRoll;
         private readonly IWriter _writer;
@@ -39,6 +40,8 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         public ObservableCollection<StaffRollTextRow> Rows { get; }
+
+        public IEnumerable<SearchableText> SearchableTexts => Rows.Select(x => new SearchableText(x, x.Label, x.Text, x.Original));
 
         public ICommand SaveCommand => new AsyncRelayCommand(ApplyAsync);
 
