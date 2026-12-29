@@ -1,6 +1,7 @@
 name: Release
 
-# Push a version tag to build the tool and create a GitHub release:
+# Create a release with a new version tag on GitHub, and the exe is added to it. Or push a version tag,
+# and the release is created too:
 #   git tag v1.2.0
 #   git push MSG00-Translation-Tool v1.2.0
 # A tag with a suffix (v1.2.0-beta.1) creates a pre-release.
@@ -56,7 +57,8 @@ jobs:
           "-p:Version=$env:VERSION"
           -o publish
 
-      - name: Create GitHub release
+      # a release made on the GitHub page already exists here: only add the exe, keep its title and notes
+      - name: Add exe to GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,6 +66,11 @@ jobs:
         run: |
           $exe = "MSG00.Translation.Tool-$env:VERSION-win-x64.exe"
           Move-Item publish/MSG00.Translation.UI.Desktop.exe $exe
-          $options = @('--title', "MSG00 Translation Tool $env:VERSION", '--generate-notes', '--verify-tag')
-          if ($env:VERSION.Contains('-')) { $options += '--prerelease' }
-          gh release create $env:GITHUB_REF_NAME $exe @options
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME $exe --clobber
+          } else {
+            $options = @('--title', "MSG00 Translation Tool $env:VERSION", '--generate-notes', '--verify-tag')
+            if ($env:VERSION.Contains('-')) { $options += '--prerelease' }
+            gh release create $env:GITHUB_REF_NAME $exe @options
+          }
