@@ -8,7 +8,7 @@ A translation tool for the Japanese Nintendo DS ROM of *Mobile Suit Gundam 00*. 
 
 ## Commands
 
-.NET 10 solution (`MSG00.Translation.Tool.sln`). The version (shown in the window title) is the assembly version of the exe, set in `MSG00.Translation.UI.Desktop.csproj`.
+.NET 10 solution (`MSG00.Translation.Tool.sln`). The version (shown in the window title) is the assembly version of the exe, set in `MSG00.Translation.UI.Desktop.csproj`; releases override it with the git tag: pushing a tag like `v1.2.0` runs `.github/workflows/release.yml` (tests, single-file win-x64 exe, GitHub release).
 
 ```powershell
 dotnet build MSG00.Translation.Tool.sln

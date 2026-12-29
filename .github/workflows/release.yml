@@ -1,0 +1,69 @@
+name: Release
+
+# Push a version tag to build the tool and create a GitHub release:
+#   git tag v1.2.0
+#   git push MSG00-Translation-Tool v1.2.0
+# A tag with a suffix (v1.2.0-beta.1) creates a pre-release.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read version from tag
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
+            Write-Error "The tag '$env:GITHUB_REF_NAME' is not a version like v1.2.0 or v1.2.0-beta.1."
+            exit 1
+          }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test --project tests/MSG00.Translation.Application.Tests -c Release
+
+      # one self-contained exe, no .NET installation needed; the version is shown in the window title
+      - name: Publish
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >
+          dotnet publish MSG00.Translation.UI.Desktop/MSG00.Translation.UI.Desktop.csproj
+          -c Release
+          -r win-x64
+          --self-contained
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          "-p:Version=$env:VERSION"
+          -o publish
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $exe = "MSG00.Translation.Tool-$env:VERSION-win-x64.exe"
+          Move-Item publish/MSG00.Translation.UI.Desktop.exe $exe
+          $options = @('--title', "MSG00 Translation Tool $env:VERSION", '--generate-notes', '--verify-tag')
+          if ($env:VERSION.Contains('-')) { $options += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME $exe @options
