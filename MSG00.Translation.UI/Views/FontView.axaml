@@ -104,6 +104,14 @@
 		</StackPanel>
 
 		<StackPanel Grid.Row="3" Grid.ColumnSpan="2" Orientation="Vertical" Spacing="4">
+			<StackPanel Orientation="Horizontal" Spacing="12"
+						ToolTip.Tip="Narrow letters (i, l, t) move closer together; wide ones (A, m, O) already have 1 px between them. Digits keep their width so numbers stay aligned. No letter gets wider, so texts that fit still fit.">
+				<CheckBox IsChecked="{Binding IsLetterSpacingReduced, Mode=TwoWay}" Content="Reduce the space between letters"/>
+				<Slider Value="{Binding LetterSpacing, Mode=TwoWay}" Minimum="{Binding MinimumLetterSpacing}" Maximum="{Binding MaximumLetterSpacing}"
+						IsEnabled="{Binding IsLetterSpacingReduced, Mode=OneWay}"
+						TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight" SmallChange="1" LargeChange="1" Width="200" VerticalAlignment="Center"/>
+				<TextBlock Text="{Binding LetterSpacingInfo, Mode=OneWay}" VerticalAlignment="Center"/>
+			</StackPanel>
 			<TextBlock Text="Preview (as the game draws it, applied or not)" FontWeight="SemiBold"/>
 			<TextBox Text="{Binding PreviewText, Mode=TwoWay}" AcceptsReturn="True" MaxWidth="700" HorizontalAlignment="Left" Width="700"/>
 			<Border Background="White" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" HorizontalAlignment="Left" Padding="4">
@@ -114,6 +122,17 @@
 					<Image Source="{Binding Preview, Mode=OneWay}" Stretch="None" RenderOptions.BitmapInterpolationMode="None"/>
 				</LayoutTransformControl>
 			</Border>
+			<StackPanel Orientation="Vertical" Spacing="4" IsVisible="{Binding IsLetterSpacingReduced, Mode=OneWay}">
+				<TextBlock Text="With the original spacing" Foreground="{DynamicResource HintBrush}"/>
+				<Border Background="White" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" HorizontalAlignment="Left" Padding="4">
+					<LayoutTransformControl>
+						<LayoutTransformControl.LayoutTransform>
+							<ScaleTransform ScaleX="3" ScaleY="3"/>
+						</LayoutTransformControl.LayoutTransform>
+						<Image Source="{Binding OriginalSpacingPreview, Mode=OneWay}" Stretch="None" RenderOptions.BitmapInterpolationMode="None"/>
+					</LayoutTransformControl>
+				</Border>
+			</StackPanel>
 		</StackPanel>
 
 		<StackPanel Grid.Row="4" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">

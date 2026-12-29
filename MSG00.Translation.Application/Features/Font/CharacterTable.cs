@@ -119,6 +119,9 @@ public sealed class CharacterTable
 
     public static int SizeOf(int characters) => HeaderSize + characters * 3;
 
+    /// <summary>spare bytes of the font kept free for the table, whatever its size</summary>
+    public static int MaxSize => SizeOf(Slots.Count);
+
     /// <summary>reads a table written by <see cref="ToBytes"/>; anything else (e.g. the original font) gives <see cref="Empty"/></summary>
     public static CharacterTable FromBytes(Func<int, byte[]> read)
     {

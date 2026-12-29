@@ -1,6 +1,12 @@
 namespace MSG00.Translation.Application.Features.Font;
 
 /// <summary>
+/// Where the game draws a character: the bitmap starts <paramref name="Left"/> px after the current position and is
+/// <paramref name="Width"/> px wide, the next character starts <paramref name="Advance"/> px further.
+/// </summary>
+public readonly record struct GlyphWidths(int Left, int Width, int Advance);
+
+/// <summary>
 /// A Nitro font (NFTR) inside a byte array, e.g. LC_font_12.NFTR inside a NARC. Glyphs are read and written in
 /// place: the font keeps its size and its character map. Blocks: FINF (info), CGLP (glyph bitmaps), CWDH (widths),
 /// CMAP (character code → glyph). See docs/font/README.md.
@@ -80,15 +86,29 @@ public sealed class NitroFont
     public bool HasCode(int code) => _glyphOfCode.ContainsKey(code);
 
     /// <summary>advance of the character in pixels, the gap to the next character included</summary>
-    public int AdvanceOf(int code) => _data[WidthEntry(GlyphOf(code)) + 2];
+    public int AdvanceOf(int code) => WidthsOf(code).Advance;
+
+    public GlyphWidths WidthsOf(int code)
+    {
+        var entry = WidthEntry(GlyphOf(code));
+        return new GlyphWidths((sbyte)_data[entry], _data[entry + 1], _data[entry + 2]);
+    }
+
+    /// <summary>changes only where the character is drawn, its bitmap stays</summary>
+    public void SetWidths(int code, GlyphWidths widths)
+    {
+        var entry = WidthEntry(GlyphOf(code));
+        _data[entry] = (byte)(sbyte)widths.Left;
+        _data[entry + 1] = (byte)widths.Width;
+        _data[entry + 2] = (byte)widths.Advance;
+    }
 
     /// <summary>the character as drawn: <see cref="Glyph.Width"/> = its advance, <see cref="Glyph.Height"/> = cell height</summary>
     public Glyph ReadGlyph(int code)
     {
         var index = GlyphOf(code);
-        var width = WidthEntry(index);
-        var left = (sbyte)_data[width];
-        var glyph = new Glyph(_data[width + 2], CellHeight);
+        var (left, _, advance) = WidthsOf(code);
+        var glyph = new Glyph(advance, CellHeight);
         for (var y = 0; y < CellHeight; y++)
         {
             for (var x = 0; x < CellWidth; x++)
@@ -128,19 +148,19 @@ public sealed class NitroFont
             }
         }
 
-        var width = WidthEntry(index);
-        _data[width] = (byte)left;
-        _data[width + 1] = (byte)glyphWidth;
-        _data[width + 2] = (byte)glyph.Width;
+        SetWidths(code, new GlyphWidths(left, glyphWidth, glyph.Width));
     }
 
     /// <summary>bytes kept in the spare bits of the glyph cells, starting with glyph 0; the game does not draw them</summary>
-    public byte[] ReadSpareBytes(int count)
+    public byte[] ReadSpareBytes(int count) => ReadSpareBytes(0, count);
+
+    /// <param name="offset">first spare byte to read</param>
+    public byte[] ReadSpareBytes(int offset, int count)
     {
-        var bytes = new byte[Math.Min(count, SpareByteCapacity)];
+        var bytes = new byte[Math.Clamp(SpareByteCapacity - offset, 0, count)];
         for (var bit = 0; bit < bytes.Length * 8; bit++)
         {
-            if (ReadSpareBit(bit))
+            if (ReadSpareBit(offset * 8 + bit))
             {
                 bytes[bit / 8] |= (byte)(0x80 >> bit % 8);
             }
@@ -149,16 +169,19 @@ public sealed class NitroFont
         return bytes;
     }
 
-    public void WriteSpareBytes(ReadOnlySpan<byte> bytes)
+    public void WriteSpareBytes(ReadOnlySpan<byte> bytes) => WriteSpareBytes(0, bytes);
+
+    /// <param name="offset">first spare byte to write</param>
+    public void WriteSpareBytes(int offset, ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length > SpareByteCapacity)
+        if (offset + bytes.Length > SpareByteCapacity)
         {
-            throw new InvalidOperationException($"{bytes.Length} bytes do not fit into the {SpareByteCapacity} spare bytes of the font");
+            throw new InvalidOperationException($"{bytes.Length} bytes at {offset} do not fit into the {SpareByteCapacity} spare bytes of the font");
         }
 
         for (var bit = 0; bit < bytes.Length * 8; bit++)
         {
-            WriteSpareBit(bit, (bytes[bit / 8] & (0x80 >> bit % 8)) != 0);
+            WriteSpareBit(offset * 8 + bit, (bytes[bit / 8] & (0x80 >> bit % 8)) != 0);
         }
     }
 

@@ -13,7 +13,7 @@ public class NitroFontTests
         font.CellWidth.ShouldBe(11);
         font.CellHeight.ShouldBe(11);
         font.SpareBitsPerGlyph.ShouldBe(7);
-        font.GlyphCount.ShouldBe(NitroFontBuilder.Ascii.Count + 63 + 3);
+        font.GlyphCount.ShouldBe(NitroFontBuilder.Ascii.Count + 63 + 3 + NitroFontBuilder.UnusedGlyphs);
     }
 
     [Fact]
@@ -107,11 +107,37 @@ public class NitroFontTests
     }
 
     [Fact]
+    public void SpareBytes_AtAnOffset_AreReadBack()
+    {
+        var font = new NitroFont(NitroFontBuilder.Build(), 0);
+        font.WriteSpareBytes([1, 2, 3, 4, 5, 6]);
+
+        font.WriteSpareBytes(2, [0xA5, 0x7E]);
+
+        font.ReadSpareBytes(6).ShouldBe([1, 2, 0xA5, 0x7E, 5, 6]);
+        font.ReadSpareBytes(3, 2).ShouldBe([0x7E, 5]);
+        font.ReadSpareBytes(font.SpareByteCapacity - 1, 10).Length.ShouldBe(1);
+        font.ReadSpareBytes(font.SpareByteCapacity + 1, 10).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void SetWidths_MovesTheGlyph_KeepsItsBitmap()
+    {
+        var font = new NitroFont(NitroFontBuilder.Build(), 0);
+
+        font.SetWidths('i', font.WidthsOf('i') with { Left = 1, Advance = 2 });
+
+        font.WidthsOf('i').ShouldBe(new GlyphWidths(1, 1, 2));
+        font.ReadGlyph('i').ToRows().Take(4).ShouldBe(["..", ".#", "..", ".#"]);
+    }
+
+    [Fact]
     public void WriteSpareBytes_TooMany_Throws()
     {
         var font = new NitroFont(NitroFontBuilder.Build(), 0);
 
         Should.Throw<InvalidOperationException>(() => font.WriteSpareBytes(new byte[font.SpareByteCapacity + 1]));
+        Should.Throw<InvalidOperationException>(() => font.WriteSpareBytes(1, new byte[font.SpareByteCapacity]));
     }
 
     [Fact]

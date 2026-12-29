@@ -21,14 +21,19 @@ public interface IFontService
     /// <summary>a first draft of the character in the style of the font, null when it has to be drawn by hand</summary>
     Glyph? CreateGlyph(char character);
 
+    /// <summary>the letter spacing of the opened ROM, null = the original one (see <see cref="LetterSpacing"/>)</summary>
+    int? ReadLetterSpacing();
+
     /// <summary>the text as the game draws it, black on white, one 11 px row per line</summary>
-    RgbaImage Render(string text, IReadOnlyList<FontCharacter> characters);
+    /// <param name="letterSpacing">see <see cref="LetterSpacing"/>, null = the original spacing</param>
+    RgbaImage Render(string text, IReadOnlyList<FontCharacter> characters, int? letterSpacing);
 
     /// <summary>
-    /// Writes the glyphs and the character table into every copy of the font (in place, no file changes its size)
-    /// and lets <see cref="GameEncoding"/> use the new table. Slots without a character keep their glyph.
+    /// Writes the glyphs, the character table and the letter spacing into every copy of the font (in place, no file
+    /// changes its size) and lets <see cref="GameEncoding"/> use the new table. Slots without a character keep their glyph.
     /// </summary>
-    void Apply(IReadOnlyList<FontCharacter> characters);
+    /// <param name="letterSpacing">see <see cref="LetterSpacing"/>, null = the original spacing</param>
+    void Apply(IReadOnlyList<FontCharacter> characters, int? letterSpacing);
 }
 
 internal sealed class FontService : IFontService
@@ -97,10 +102,13 @@ internal sealed class FontService : IFontService
         return GlyphFactory.Create(character, c => font != null && font.HasCode(c) ? font.ReadGlyph(c) : null);
     }
 
-    public RgbaImage Render(string text, IReadOnlyList<FontCharacter> characters)
+    public int? ReadLetterSpacing() => ReadMainFont() is { } font ? LetterSpacing.Read(font) : null;
+
+    public RgbaImage Render(string text, IReadOnlyList<FontCharacter> characters, int? letterSpacing)
     {
-        var font = MainFont() ?? throw new InvalidOperationException("the ROM has no game font");
-        var glyphs = characters.ToDictionary(x => (int)x.Slot, x => x.Glyph);
+        // draws with a copy of the font that is written like the ones in the ROM
+        var font = ReadMainFont() ?? throw new InvalidOperationException("the ROM has no game font");
+        Write(font, characters, letterSpacing);
         var encoding = new GameEncoding(new CharacterTable(characters.ToDictionary(x => x.Slot, x => x.Character)));
 
         var lines = text.Replace("\r", string.Empty).Split('\n').Select(line =>
@@ -112,7 +120,7 @@ internal sealed class FontService : IFontService
                 codes.Add(bytes[i] is >= 0x81 and <= 0x9F or >= 0xE0 and <= 0xFC && i + 1 < bytes.Length ? bytes[i] << 8 | bytes[++i] : bytes[i]);
             }
 
-            return codes.Select(code => glyphs.TryGetValue(code, out var glyph) ? glyph : font.HasCode(code) ? font.ReadGlyph(code) : Missing(font.CellHeight)).ToList();
+            return codes.Select(code => font.HasCode(code) ? font.ReadGlyph(code) : Missing(font.CellHeight)).ToList();
         }).ToList();
 
         var width = Math.Max(1, lines.Max(x => x.Sum(g => g.Width)));
@@ -142,22 +150,16 @@ internal sealed class FontService : IFontService
         return new RgbaImage(width, height, pixels);
     }
 
-    public void Apply(IReadOnlyList<FontCharacter> characters)
+    public void Apply(IReadOnlyList<FontCharacter> characters, int? letterSpacing)
     {
         var table = new CharacterTable(characters.ToDictionary(x => x.Slot, x => x.Character));
-        var tableBytes = table.ToBytes();
         foreach (var path in FontFiles)
         {
             var original = ReadFile(path);
             var narc = original.ToArray();
             foreach (var font in FindFonts(narc))
             {
-                foreach (var character in characters.Where(x => font.HasCode(x.Slot)))
-                {
-                    font.WriteGlyph(character.Slot, character.Glyph);
-                }
-
-                font.WriteSpareBytes(tableBytes);
+                Write(font, characters, letterSpacing);
             }
 
             if (!narc.AsSpan().SequenceEqual(original))
@@ -167,10 +169,39 @@ internal sealed class FontService : IFontService
         }
 
         _encoding.Characters = table;
-        _logger.LogInformation("Applied {Count} extra characters to {Files}: {Characters}", characters.Count, FontFiles, new string(characters.Select(x => x.Character).ToArray()));
+        _logger.LogInformation("Applied {Count} extra characters and letter spacing {LetterSpacing} to {Files}: {Characters}", characters.Count, letterSpacing, FontFiles, new string(characters.Select(x => x.Character).ToArray()));
     }
 
-    private NitroFont? MainFont() => FontFiles.Count == 0 ? null : FindFonts(ReadFile(FontFiles[0])).FirstOrDefault();
+    private static void Write(NitroFont font, IReadOnlyList<FontCharacter> characters, int? letterSpacing)
+    {
+        // glyphs are written with their original widths, the spacing is worked out from those
+        LetterSpacing.Remove(font);
+        foreach (var character in characters.Where(x => font.HasCode(x.Slot)))
+        {
+            font.WriteGlyph(character.Slot, character.Glyph);
+        }
+
+        font.WriteSpareBytes(new CharacterTable(characters.ToDictionary(x => x.Slot, x => x.Character)).ToBytes());
+        if (letterSpacing is { } spacing)
+        {
+            LetterSpacing.Apply(font, spacing, characters.Select(x => x.Slot));
+        }
+    }
+
+    /// <summary>the main font with the original letter spacing, so every letter is on the 6 px grid of the editor</summary>
+    private NitroFont? MainFont()
+    {
+        var font = ReadMainFont();
+        if (font != null)
+        {
+            LetterSpacing.Remove(font);
+        }
+
+        return font;
+    }
+
+    /// <summary>a copy of the main font as it is in the ROM</summary>
+    private NitroFont? ReadMainFont() => FontFiles.Count == 0 ? null : FindFonts(ReadFile(FontFiles[0])).FirstOrDefault();
 
     /// <summary>Shift-JIS fonts (*.NFTR) of the archive with the half-width katakana slots</summary>
     internal static IEnumerable<NitroFont> FindFonts(byte[] narc)

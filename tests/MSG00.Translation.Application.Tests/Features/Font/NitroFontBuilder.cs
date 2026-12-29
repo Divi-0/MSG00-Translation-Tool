@@ -21,10 +21,15 @@ internal static class NitroFontBuilder
         ['c'] = (1, ["", "", "", ".###", "#...#", "#", "#", "#", "#...#", ".###"]),
         ['i'] = (3, ["", "#", "", "#", "#", "#", "#", "#", "#", "#"]),
         ['!'] = (3, ["#", "#", "#", "#", "#", "#", "#", "#", "", "#"]),
+        [' '] = (0, [""]),
+        ['1'] = (2, [".#", "##", ".#", ".#", ".#", ".#", ".#", ".#", ".#", ".#"]),
         ['?'] = (1, [".###", "#...#", "#...#", "....#", "...#", "..#", "..#", "..#", "", "..#"]),
     };
 
     public static readonly int[] TwoByteCodes = [0x829F, 0x82A0, 0x82A1];
+
+    /// <summary>glyphs without a character code, so there are enough spare bits for the tables of the tool (the game font has 3568 glyphs)</summary>
+    public const int UnusedGlyphs = 500;
 
     public static byte[] Build()
     {
@@ -43,6 +48,8 @@ internal static class NitroFontBuilder
         {
             glyphs.Add((0, 11, 12, Enumerable.Repeat("###########", 11).ToArray()));
         }
+
+        glyphs.AddRange(Enumerable.Repeat((0, 0, 6, Array.Empty<string>()), UnusedGlyphs));
 
         var cglp = new List<byte> { 11, 11 };
         cglp.AddRange(BitConverter.GetBytes((ushort)16));

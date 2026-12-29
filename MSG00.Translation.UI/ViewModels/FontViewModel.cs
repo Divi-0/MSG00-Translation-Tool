@@ -15,23 +15,28 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using FontLetterSpacing = MSG00.Translation.Application.Features.Font.LetterSpacing;
 using ICommand = System.Windows.Input.ICommand;
 
 namespace MSG00.Translation.UI.ViewModels
 {
     /// <summary>
-    /// Extra characters of the game font (ä, é, ñ, …): add a preset or own characters, draw their pixels, preview a
-    /// text and "Apply to ROM". Nothing is written before that. See docs/font/README.md.
+    /// Extra characters of the game font (ä, é, ñ, …) and the space between its letters: add a preset or own
+    /// characters, draw their pixels, move the letters closer together, preview a text and "Apply to ROM". Nothing is
+    /// written before that. See docs/font/README.md.
     /// </summary>
     public class FontViewModel : ViewModelBase
     {
-        private const string DefaultPreviewText = "Grüße! ¡Señor! ¿Qué? Ça va? ÄÖÜ äöü ß";
+        private const string DefaultPreviewText = "Celestial Being will still fight!\nGrüße! ¡Señor! ¿Qué? Ça va? ÄÖÜ äöü ß";
 
         private readonly IFontService _fontService;
         private readonly IStorageProvider _storageProvider;
 
         /// <summary>the characters of the ROM, to tell which ones are not applied yet</summary>
         private Dictionary<byte, char> _applied;
+
+        /// <summary>the letter spacing of the ROM, null = original</summary>
+        private int? _appliedLetterSpacing;
 
         public FontViewModel(IFontService fontService, IStorageProvider storageProvider)
         {
@@ -43,6 +48,9 @@ namespace MSG00.Translation.UI.ViewModels
             Characters = new ObservableCollection<FontCharacterRow>(characters.Select(CreateRow));
             Pixels = new ObservableCollection<GlyphPixel>();
             SelectedPreset = Presets[0];
+            _appliedLetterSpacing = fontService.ReadLetterSpacing();
+            _isLetterSpacingReduced = _appliedLetterSpacing.HasValue;
+            _letterSpacing = _appliedLetterSpacing ?? FontLetterSpacing.Recommended;
         }
 
         public IReadOnlyList<CharacterPreset> Presets => CharacterPresets.All;
@@ -98,9 +106,62 @@ namespace MSG00.Translation.UI.ViewModels
             + (IsNotApplied ? " – changes not applied to the ROM yet" : _applied.Count > 0 ? " – applied" : string.Empty);
 
         private bool IsNotApplied => !Characters.ToDictionary(x => x.Slot, x => x.Character).OrderBy(x => x.Key).SequenceEqual(_applied.OrderBy(x => x.Key))
-            || Characters.Any(x => x.IsChanged);
+            || Characters.Any(x => x.IsChanged)
+            || CurrentLetterSpacing != _appliedLetterSpacing;
 
         public override Task<bool> HasUnappliedChangesAsync() => Task.FromResult(IsNotApplied);
+
+        public int MinimumLetterSpacing => FontLetterSpacing.Minimum;
+
+        public int MaximumLetterSpacing => FontLetterSpacing.Maximum;
+
+        private bool _isLetterSpacingReduced;
+
+        /// <summary>off = the original spacing; switching it on starts with the recommended one</summary>
+        public bool IsLetterSpacingReduced
+        {
+            get => _isLetterSpacingReduced;
+            set
+            {
+                if (SetProperty(ref _isLetterSpacingReduced, value))
+                {
+                    if (value)
+                    {
+                        LetterSpacing = FontLetterSpacing.Recommended;
+                    }
+
+                    OnLetterSpacingChanged();
+                }
+            }
+        }
+
+        private int _letterSpacing;
+
+        /// <summary>most space between two letters in pixels, used when <see cref="IsLetterSpacingReduced"/></summary>
+        public int LetterSpacing
+        {
+            get => _letterSpacing;
+            set
+            {
+                if (SetProperty(ref _letterSpacing, value))
+                {
+                    OnLetterSpacingChanged();
+                }
+            }
+        }
+
+        public string LetterSpacingInfo => !IsLetterSpacingReduced ? "original"
+            : (LetterSpacing == 1 ? "1 px" : $"up to {LetterSpacing} px")
+                + (LetterSpacing == FontLetterSpacing.Recommended ? " (recommended)" : string.Empty);
+
+        private int? CurrentLetterSpacing => IsLetterSpacingReduced ? LetterSpacing : null;
+
+        private void OnLetterSpacingChanged()
+        {
+            RaisePropertyChanged(nameof(LetterSpacingInfo));
+            RaisePropertyChanged(nameof(SlotInfo));
+            RaisePropertyChanged(nameof(Preview));
+        }
 
         private string _previewText = DefaultPreviewText;
         public string PreviewText
@@ -111,23 +172,26 @@ namespace MSG00.Translation.UI.ViewModels
                 if (SetProperty(ref _previewText, value))
                 {
                     RaisePropertyChanged(nameof(Preview));
+                    RaisePropertyChanged(nameof(OriginalSpacingPreview));
                 }
             }
         }
 
-        /// <summary>the preview text as the game draws it, with the characters of this editor (applied or not)</summary>
-        public Bitmap? Preview
+        /// <summary>the preview text as the game draws it, with the characters and spacing of this editor (applied or not)</summary>
+        public Bitmap? Preview => RenderPreview(CurrentLetterSpacing);
+
+        /// <summary>the same with the original letter spacing, to compare</summary>
+        public Bitmap? OriginalSpacingPreview => RenderPreview(null);
+
+        private Bitmap? RenderPreview(int? letterSpacing)
         {
-            get
+            try
             {
-                try
-                {
-                    return PngImageFile.ToBitmap(_fontService.Render(PreviewText, CurrentCharacters()));
-                }
-                catch (InvalidOperationException)
-                {
-                    return null;
-                }
+                return PngImageFile.ToBitmap(_fontService.Render(PreviewText, CurrentCharacters(), letterSpacing));
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
             }
         }
 
@@ -279,6 +343,7 @@ namespace MSG00.Translation.UI.ViewModels
         {
             RaisePropertyChanged(nameof(SlotInfo));
             RaisePropertyChanged(nameof(Preview));
+            RaisePropertyChanged(nameof(OriginalSpacingPreview));
         }
 
         /// <summary>replaces the characters of the editor with the file (slots, characters and pixels)</summary>
@@ -318,7 +383,7 @@ namespace MSG00.Translation.UI.ViewModels
         }
 
         /// <summary>
-        /// Writes the glyphs and the character table into every copy of the font; from now on the editors write the
+        /// Writes the glyphs, the character table and the letter spacing into every copy of the font; from now on the editors write the
         /// characters as 1 byte. "Save ROM as" writes the new .nds.
         /// </summary>
         private async Task ApplyAsync()
@@ -327,7 +392,7 @@ namespace MSG00.Translation.UI.ViewModels
             var empty = characters.Where(x => x.Glyph.IsEmpty).Select(x => x.Character).ToList();
             try
             {
-                _fontService.Apply(characters);
+                _fontService.Apply(characters, CurrentLetterSpacing);
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException)
             {
@@ -336,6 +401,7 @@ namespace MSG00.Translation.UI.ViewModels
             }
 
             _applied = characters.ToDictionary(x => x.Slot, x => x.Character);
+            _appliedLetterSpacing = CurrentLetterSpacing;
             foreach (var row in Characters)
             {
                 row.MarkApplied();
@@ -343,7 +409,7 @@ namespace MSG00.Translation.UI.ViewModels
 
             OnCharactersChanged();
             await ShowMessageAsync("Applied",
-                $"{characters.Count} extra characters were written into the {_fontService.FontFiles.Count} copies of the game font in the opened ROM."
+                $"{characters.Count} extra characters and the space between letters ({LetterSpacingInfo}) were written into the {_fontService.FontFiles.Count} copies of the game font in the opened ROM."
                 + (empty.Count > 0 ? $"\nThese have no pixels yet and show as blanks: {string.Join(" ", empty)}" : string.Empty)
                 + "\nThe text editors can use them now. Use \"Save ROM as\" to write a new .nds file.");
         }
